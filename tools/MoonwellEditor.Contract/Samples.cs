@@ -19,17 +19,28 @@ public static class Samples
     {
         ["edit-a-unit"] = await Conversation(root, "we-heavy", async page =>
         {
+            await page.Ask("gameData.state");
             await page.Ask("map.current");
+            await page.Ask("map.startup");
             await page.Ask("map.open", new { path = MapPath });
-            await page.Ask("objects.tree", new { kind = "unit" });
-            await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
+            await Look();
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "lots" });
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "500" });
+            await Look();
             await page.Ask("map.open", new { path = MapPath });
             await page.Ask("map.undo");
+            await Look();
+            await page.Ask("map.undo");
             await page.Ask("map.redo");
+            await Look();
             await page.Ask("map.save");
-            await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
+
+            // What a page asks again each time the version of its part has changed.
+            async Task Look()
+            {
+                await page.Ask("objects.tree", new { kind = "unit" });
+                await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
+            }
         }),
     };
 

@@ -40,8 +40,10 @@ public sealed class DevelopmentHostTests : IAsyncLifetime
         // More than one frame's worth, both ways.
         await Send(page, "objects.set", new { kind = "unit", id = "hfoo", field = "unam", level = 0, value = new string('a', 100_000) });
         Assert.Contains("\"dirty\":true", await Next(page));
-        Assert.Contains(new string('a', 100_000), await Next(page));
+        Assert.Contains("\"ok\":true", await Next(page));
         Assert.True(_core.Dirty);
+        await Send(page, "objects.object", new { kind = "unit", id = "hfoo" });
+        Assert.Contains(new string('a', 100_000), await Next(page));
     }
 
     [Fact]

@@ -35,9 +35,10 @@ public sealed class EditorCoreTests
         var life = Text(Field(footman, "uhpm"), "value");
         Assert.Equal("int", Text(Field(footman, "uhpm"), "type"));
 
-        var set = await SetLife(page, "500");
-        Assert.Equal("500", Text(Field(set, "uhpm"), "value"));
-        Assert.True(Field(set, "uhpm").GetProperty("changed").GetBoolean());
+        await page.Ask("objects.set", Life("500"));
+        footman = await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
+        Assert.Equal("500", Text(Field(footman, "uhpm"), "value"));
+        Assert.True(Field(footman, "uhpm").GetProperty("changed").GetBoolean());
         state = Assert.Single(page.Heard("map.changed"));
         Assert.True(state.GetProperty("dirty").GetBoolean());
         Assert.True(page.Core.Dirty);
@@ -58,7 +59,7 @@ public sealed class EditorCoreTests
         Assert.False(page.Core.Dirty);
 
         // A page loaded again shows the open map with where it stands.
-        await SetLife(page, "600");
+        await page.Ask("objects.set", Life("600"));
         var current = await page.Ask("map.current");
         Assert.Equal(files.Map, Text(current.GetProperty("map"), "path"));
         Assert.True(current.GetProperty("state").GetProperty("dirty").GetBoolean());
@@ -101,7 +102,7 @@ public sealed class EditorCoreTests
         Assert.False(page.Core.Dirty);
 
         // The map changed on disk since it was opened: the save is refused.
-        await SetLife(page, "500");
+        await page.Ask("objects.set", Life("500"));
         File.SetLastWriteTimeUtc(Path.Combine(files.Folder, "war3map.w3u"), DateTime.UtcNow.AddMinutes(1));
         Assert.Equal("changedOnDisk", await page.Refused("map.save"));
     }
@@ -204,8 +205,6 @@ public sealed class EditorCoreTests
     }
 
     private static object Life(string value) => new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value };
-
-    private static Task<JsonElement> SetLife(Page page, string value) => page.Ask("objects.set", Life(value));
 
     private static string? Text(JsonElement element, string name) => element.GetProperty(name).GetString();
 

@@ -48,7 +48,7 @@ export type Bridge = {
   objects: {
     commands: {
       object: { args: ObjectArgs; answer: ObjectView };
-      set: { args: SetArgs; answer: ObjectView };
+      set: { args: SetArgs; answer: null };
       tree: { args: KindArgs; answer: TreeEntry[] };
     };
     tells: Record<never, never>;

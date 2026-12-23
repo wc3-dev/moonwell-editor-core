@@ -11,11 +11,7 @@ public sealed class ObjectsSubject(MapSubject map) : Subject("objects")
     [
         Command.Of<KindArgs, IReadOnlyList<TreeEntry>>("tree", args => Objects.Tree(args.Kind)),
         Command.Of<ObjectArgs, ObjectView>("object", args => Objects.Object(args.Kind, args.Id)),
-        Command.Of<SetArgs, ObjectView>("set", args =>
-        {
-            Objects.Set(args.Kind, args.Id, args.Field, args.Level, args.Value);
-            return Objects.Object(args.Kind, args.Id);
-        }),
+        Command.Do<SetArgs>("set", args => Objects.Set(args.Kind, args.Id, args.Field, args.Level, args.Value)),
     ];
 
     /// <inheritdoc/>
