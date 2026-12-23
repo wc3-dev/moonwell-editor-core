@@ -30,8 +30,8 @@ public static class Samples
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await Look();
-            await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "lots" });
-            await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "500" });
+            await page.Ask("objects.set", Life("lots"));
+            await page.Ask("objects.set", Life("500"));
             await Look();
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
@@ -49,6 +49,31 @@ public static class Samples
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
             }
         }),
+        ["make-an-object"] = await Conversation(root, "we-heavy", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await page.Ask("gameData.choices");
+            foreach (var kind in new[] { "unit", "item", "destructable", "doodad", "ability", "buff", "upgrade" })
+            {
+                await page.Ask("objects.tree", new { kind });
+            }
+
+            await page.Ask("objects.object", new { kind = "unit", id = "Hpal" });
+            await page.Ask("objects.usedBy", new { kind = "unit", id = "Hpal" });
+            await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
+            await page.Ask("objects.usedBy", new { kind = "ability", id = "AHhb" });
+            await page.Ask("objects.nextId", new { kind = "unit", id = "Hpal" });
+            await page.Ask("objects.create", new { kind = "unit", baseId = "Hpal", id = "hfoo" });
+            var made = new { kind = "unit", id = "H00X" };
+            await page.Ask("objects.create", new { made.kind, baseId = "Hpal", made.id });
+            await page.Ask("objects.tree", new { made.kind });
+            await page.Ask("objects.object", made);
+            await page.Ask("objects.usedBy", made);
+            await page.Ask("objects.delete", made);
+            await page.Ask("objects.tree", new { made.kind });
+        }),
         ["look-at-a-map"] = await Conversation(root, "small-terrain", null, async page =>
         {
             await Start(page);
@@ -57,6 +82,9 @@ public static class Samples
             await page.Load("/terrain/pathing", "");
         }),
     };
+
+    private static object Life(string value) =>
+        new { kind = "unit", id = "hfoo", values = new[] { new { field = "uhpm", level = 0, value } } };
 
     // What a page asks before anything is open.
     private static async Task Start(Page page)

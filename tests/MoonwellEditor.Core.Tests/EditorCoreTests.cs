@@ -74,6 +74,32 @@ public sealed class EditorCoreTests
     }
 
     [Fact]
+    public async Task Objects_are_made_copied_and_deleted()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        Assert.Equal("h001", (await page.Ask("objects.nextId", new { kind = "unit", id = "hfoo" })).GetString());
+        Assert.Equal("h001", (await page.Ask("objects.create", new { kind = "unit", baseId = "hfoo", id = (string?)null })).GetString());
+        Assert.Equal("h00A", (await page.Ask("objects.copy", new { kind = "unit", from = "h001", id = "h00A" })).GetString());
+        Assert.Equal("idTaken", await page.Refused("objects.copy", new { kind = "unit", from = "h001", id = "h00A" }));
+        Assert.Equal("idInvalid", await page.Refused("objects.create", new { kind = "unit", baseId = "hfoo", id = "a,bc" }));
+        await page.Ask("objects.delete", new { kind = "unit", id = "h001" });
+        Assert.Equal("noObject", await page.Refused("objects.delete", new { kind = "unit", id = "hfoo" }));
+
+        var units = (await page.Ask("objects.tree", new { kind = "unit" })).EnumerateArray();
+        Assert.Equal(["h000", "h00A"], units.Where(entry => Text(entry, "baseId") != null).Select(entry => Text(entry, "id")).Order());
+        await page.Ask("objects.set", Values("unit", "h00A", "uabi", 0, "AHhb"));
+        var users = await page.Ask("objects.usedBy", new { kind = "ability", id = "AHhb" });
+        Assert.Contains(users.EnumerateArray(), user => Text(user, "id") == "h00A");
+        var choices = await page.Ask("gameData.choices");
+        Assert.Contains(
+            choices.GetProperty("attackType").GetProperty("entries").EnumerateArray(), entry => Text(entry, "value") == "normal");
+    }
+
+    [Fact]
     public async Task A_refused_message_says_why_and_changes_nothing()
     {
         // War3Net cannot read this cut-short war3map.w3a: abilities are read only (their skin file still shows them).
@@ -88,10 +114,8 @@ public sealed class EditorCoreTests
 
         Assert.Equal("notNumber", await page.Refused("objects.set", Life("lots")));
         Assert.Equal("noObject", await page.Refused("objects.object", new { kind = "unit", id = "zzzz" }));
-        var noField = new { kind = "unit", id = "hfoo", field = "zzzz", level = 0, value = "1" };
-        Assert.Equal("noField", await page.Refused("objects.set", noField));
-        var readOnly = new { kind = "ability", id = "AHhb", field = "acdn", level = 1, value = "1" };
-        Assert.Equal("readOnly", await page.Refused("objects.set", readOnly));
+        Assert.Equal("noField", await page.Refused("objects.set", Values("unit", "hfoo", "zzzz", 0, "1")));
+        Assert.Equal("readOnly", await page.Refused("objects.set", Values("ability", "AHhb", "acdn", 1, "1")));
         var ability = await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
         Assert.NotNull(Text(ability, "readOnly"));
 
@@ -244,7 +268,10 @@ public sealed class EditorCoreTests
         Assert.Contains(nameof(GameDataError.GameDataMissing), codes);
     }
 
-    private static object Life(string value) => new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value };
+    private static object Life(string value) => Values("unit", "hfoo", "uhpm", 0, value);
+
+    private static object Values(string kind, string id, string field, int level, string value) =>
+        new { kind, id, values = new[] { new { field, level, value } } };
 
     private static string? Text(JsonElement element, string name) => element.GetProperty(name).GetString();
 

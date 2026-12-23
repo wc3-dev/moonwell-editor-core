@@ -28,7 +28,7 @@ What the editor does is split into subjects: the open map itself (`map`), its ob
 game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), and the window (`window`). Each is
 one class that derives from `Subject` in its own module, and lists
 
-- **commands**, what the page can ask: `Command.Of<SetArgs, ObjectView>("set", ...)` is `objects.set` on the wire;
+- **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
 - **files** the page loads by address, such as `/assets/icon?path=...`;
 - **errors**, the enums of the codes it refuses a command with. It throws a `RefusedException` with one of them; anything else
@@ -104,7 +104,13 @@ War3Net cannot write back exactly is shown but never edited or written.
 
 A value goes to the skin file when the game keeps the field there. A value equal to the standard one takes the map's away,
 unless the standard one differs between graphics modes. A text kept as `TRIGSTR_n` changes that entry of `war3map.wts`, unless
-something else uses the entry too.
+something else uses the entry too. `objects.set` takes several values of an object as one edit, and `null` for a standard one.
+
+A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
+user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+
+What World Editor shows beside the bare values is worked out from the game's data once: the lists it offers
+(`gameData.choices`, with those `OfferedLists` makes for texts), and the names it shows a file by (`FileNames`).
 
 Comments that name a person and a date, such as "(mdlsvensson, 2026-10-29)", are decisions: ask before going against one.
 

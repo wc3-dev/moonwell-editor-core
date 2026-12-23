@@ -134,7 +134,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Put(Unit("h000"));
         var before = Assert.Single(made.Things());
 
-        made.Objects.Set(ObjectKind.Unit, "h000", "umdl", 0, @"war3mapImported\Box.mdx");
+        made.Objects.Set(ObjectKind.Unit, "h000", [new NewValue("umdl", 0, @"war3mapImported\Box.mdx")]);
         var after = Assert.Single(made.Things());
 
         Assert.NotNull(before.Model);
@@ -324,8 +324,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         using var made = new MadeMap(fixture: "we-3.0");
         foreach (var type in new[] { "GTsh", "B000" })
         {
-            made.Objects.Set(ObjectKind.Destructable, type, "bvcr", 0, "200");
-            made.Objects.Set(ObjectKind.Destructable, type, "bvcb", 0, "150");
+            made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcr", 0, "200")]);
+            made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcb", 0, "150")]);
         }
 
         var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
@@ -334,7 +334,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
 
-        made.Objects.Set(ObjectKind.Destructable, "GTsh", "bvcg", 0, "250");
+        made.Objects.Set(ObjectKind.Destructable, "GTsh", [new NewValue("bvcg", 0, "250")]);
 
         Assert.Equal(0xC8FA96, made.Things()[0].Tint);
     }
@@ -625,7 +625,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal(["alternate", "upgrade first alternate", "alternate", ""], made.Things().Select(thing => thing.Animation));
 
-        made.Objects.Set(ObjectKind.Unit, "eaom", "uabi", 0, "Aeat");
+        made.Objects.Set(ObjectKind.Unit, "eaom", [new NewValue("uabi", 0, "Aeat")]);
 
         Assert.Equal("", made.Things()[0].Animation);
     }
@@ -645,7 +645,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
         Assert.All(things, thing => Assert.Equal(27, thing.Owner));
 
-        made.Objects.Set(ObjectKind.Unit, "hfoo", "utco", 0, "3");
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("utco", 0, "3")]);
 
         Assert.Equal(3, made.Things()[3].Player);
     }

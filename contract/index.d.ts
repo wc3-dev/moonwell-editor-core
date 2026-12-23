@@ -44,6 +44,7 @@ export type Bridge = {
   /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. */
   gameData: {
     commands: {
+      choices: { args: Record<string, never>; answer: Record<string, ChoiceList> };
       choose: { args: Record<string, never>; answer: GameDataState };
       state: { args: Record<string, never>; answer: GameDataState };
     };
@@ -56,7 +57,9 @@ export type Bridge = {
   };
   /** The game's and the open map's pictures and models, which the page loads by address. */
   assets: {
-    commands: Record<never, never>;
+    commands: {
+      list: { args: ListArgs; answer: string[] };
+    };
     tells: Record<never, never>;
     events: Record<never, never>;
     files: {
@@ -87,9 +90,14 @@ export type Bridge = {
   /** The open map's objects, of the seven kinds. */
   objects: {
     commands: {
+      copy: { args: CopyArgs; answer: string };
+      create: { args: CreateArgs; answer: string };
+      delete: { args: ObjectArgs; answer: null };
+      nextId: { args: ObjectArgs; answer: string };
       object: { args: ObjectArgs; answer: ObjectView };
       set: { args: SetArgs; answer: null };
       tree: { args: KindArgs; answer: TreeEntry[] };
+      usedBy: { args: ObjectArgs; answer: ObjectUser[] };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
@@ -155,6 +163,12 @@ export declare const playerRules: {
 export declare const objectRules: {
   /** The kinds of object, in the order of World Editor's tabs. */
   readonly kinds: readonly Kind[];
+  /** The fields an object's name is in, in the order they are looked at: the first with a text is its name. A buff's name in the game is its tooltip. */
+  readonly nameFields: Partial<Record<Kind, string[]>>;
+  /** The kinds of the objects that a list or a reference holds. */
+  readonly listKinds: Partial<Record<ListOf, Kind[]>>;
+  /** The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from `!` to `~`, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29). */
+  readonly id: string;
 };
 
 /** How `/terrain/ground` lays its bytes out, for both sides. */
@@ -256,6 +270,30 @@ export type ChainLink = {
   id: string;
 };
 
+/** One value of a ChoiceList. */
+export type ChoiceEntry = {
+  /** How the data and the object file spell it: `normal`, or for bits the flag's own value (`1`, `2`, `4`), which a field's number adds up. */
+  value: string;
+  /** World Editor's English label (`Normal`), or the value when the tables have none. */
+  label: string;
+  /** The other spellings the game's data uses for the value (`aliv` for `alive`); empty when none. */
+  alternates: string[];
+  /** The heading the value is listed under (a building's shadow under Buildings); null for none. */
+  group: string | null;
+  /** True for a bit World Editor does not list but the game's standard data uses (Extra Versions' 4): the editor does not offer or show it, and keeps it in a value that holds it (mdlsvensson, 2026-10-28). */
+  hidden: boolean;
+};
+
+/** The values World Editor offers for one metadata type (`attackType`, `targetList`). */
+export type ChoiceList = {
+  /** True when a field holds any of the values (a comma list or bits), false for one. */
+  flags: boolean;
+  /** How an object file stores a field of the type: a whole number or text. */
+  store: FieldStore;
+  /** The values, in World Editor's order. */
+  entries: ChoiceEntry[];
+};
+
 /** A cliff or ramp model on a tile. */
 export type CliffPiece = {
   /** The tile's column (its bottom-left corner's). */
@@ -274,6 +312,26 @@ export type CliffPiece = {
   up: number;
 };
 
+/** A new custom object that is a copy of another object. */
+export type CopyArgs = {
+  /** Its kind. */
+  kind: Kind;
+  /** The object to copy, custom or standard. */
+  from: string;
+  /** Its id; null for the next free one. */
+  id: string | null;
+};
+
+/** A new custom object. */
+export type CreateArgs = {
+  /** Its kind. */
+  kind: Kind;
+  /** The standard object it is based on. */
+  baseId: string;
+  /** Its id; null for the next free one. */
+  id: string | null;
+};
+
 /** The open map and where it stands, for a page that was loaded again. */
 export type CurrentMap = {
   /** The open map, as `map.open` gave it. */
@@ -284,6 +342,9 @@ export type CurrentMap = {
 
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
+
+/** How an object file stores a field's value. */
+export type FieldStore = "int" | "real" | "unreal" | "string";
 
 /** The kind of value a field holds. */
 export type FieldType = "int" | "float" | "bool" | "string" | "objectList" | "objectRef" | "choice";
@@ -300,7 +361,7 @@ export type FieldView = {
   sort: string;
   /** The kind of value. */
   type: FieldType;
-  /** For a `choice` field, the key of its list of values; null for other types. */
+  /** The key of its list of values (`gameData.choices`): a `choice` field's, or that of a text World Editor offers a list for; null for none. */
   choice: string | null;
   /** For an `objectList` or `objectRef` field, what it holds; null for other types. */
   listOf: ListOf | null;
@@ -326,6 +387,10 @@ export type FieldView = {
   data: number;
   /** The most characters World Editor's box takes for the text (a tooltip's 2048, an extended tooltip's 8191); null for none. */
   maxLength: number | null;
+  /** How World Editor shows the file that Value is: by the standard objects that have it ("Paladin, Admiral Proudmoore, ..."); null when no object does, or the field holds no file. */
+  fileNames: string | null;
+  /** The same for Base. */
+  baseFileNames: string | null;
 };
 
 /** What `/assets/file` takes: any file of the map or the game, which it gives as it is. */
@@ -424,6 +489,14 @@ export type KindArgs = {
   kind: Kind;
 };
 
+/** The game's files to pick from for a field. */
+export type ListArgs = {
+  /** What the field names. */
+  kind: AssetKind;
+  /** The graphics mode, as some have files of their own. */
+  mode: GraphicsMode;
+};
+
 /** What an object list or reference holds. */
 export type ListOf = "ability" | "unit" | "item" | "upgrade" | "buff" | "object";
 
@@ -519,12 +592,34 @@ export type MapState = {
 /** What any message can fail with, whatever its subject. */
 export type MessageError = "unknownMessage" | "badRequest" | "failed";
 
+/** A field's new value. */
+export type NewValue = {
+  /** The field's id. */
+  field: string;
+  /** The level, from 1, for a field of each level; 0 for any other. */
+  level: number;
+  /** The value, as the user typed it; null to put the standard value back. */
+  value: string | null;
+};
+
 /** An object. */
 export type ObjectArgs = {
   /** Its kind. */
   kind: Kind;
   /** Its id. */
   id: string;
+};
+
+/** An object whose fields name another one. */
+export type ObjectUser = {
+  /** Its kind. */
+  kind: Kind;
+  /** Its id. */
+  id: string;
+  /** Its name, as the tree shows it. */
+  name: string;
+  /** The labels of the fields that name the other object, once each, in the order of the fields. */
+  fields: string[];
 };
 
 /** One object with every field that applies to it, resolved against the map and the standard data. */
@@ -548,7 +643,7 @@ export type ObjectView = {
 };
 
 /** Why a message about the map's objects is refused. */
-export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly";
+export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly" | "idInvalid" | "idTaken";
 
 /** What `map.open` takes. */
 export type OpenArgs = {
@@ -736,18 +831,14 @@ export type SceneLights = {
   waterSky: string;
 };
 
-/** A field of an object and its new value. */
+/** New values of an object's fields, set as one edit. */
 export type SetArgs = {
   /** The object's kind. */
   kind: Kind;
   /** The object's id. */
   id: string;
-  /** The field's id. */
-  field: string;
-  /** The level, from 1, for a field of each level; 0 for any other. */
-  level: number;
-  /** The value, as the user typed it. */
-  value: string;
+  /** The values. When one is refused, none is set. */
+  values: NewValue[];
 };
 
 /** A file that was saved or deleted, by the editor or another program. */

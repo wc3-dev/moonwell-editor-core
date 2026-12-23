@@ -22,6 +22,9 @@ export const playerRules = Object.freeze({
 
 export const objectRules = Object.freeze({
   kinds: ["unit","item","destructable","doodad","ability","buff","upgrade"],
+  nameFields: {"unit":["unam"],"item":["unam"],"destructable":["bnam"],"doodad":["dnam"],"ability":["anam"],"buff":["ftip","fnam"],"upgrade":["gnam"]},
+  listKinds: {"ability":["ability"],"unit":["unit"],"item":["item"],"upgrade":["upgrade"],"buff":["buff"],"object":["unit","upgrade"]},
+  id: "^[\\x21-\\x2B\\x2D-\\x7E]{4}(?![\\s\\S])",
 });
 
 export const groundRules = Object.freeze({

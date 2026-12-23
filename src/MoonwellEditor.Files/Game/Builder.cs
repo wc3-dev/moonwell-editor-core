@@ -105,6 +105,12 @@ internal static class Builder
                 kind == Kind.Upgrade ? EffectsOf(tables, tables.Table(UpgradeEffects), lists) : null);
         }
 
+        lists[OfferedLists.Shadow] = OfferedLists.Shadows(kinds[Kind.Unit], kinds[Kind.Destructable]);
+        if (tables.Table(OfferedLists.SplatTable) is { } splats)
+        {
+            lists[OfferedLists.Splat] = OfferedLists.Splats(splats, tables.Label);
+        }
+
         return new GameData(source, tables.Build?.Version, kinds, lists);
     }
 
@@ -181,7 +187,7 @@ internal static class Builder
             field.Rules.MaxEntries,
             field.Rules.Required,
             field.Rules.NoNegative,
-            ownList ? metaType : field.Choice?.Type,
+            ownList || OfferedLists.Has(metaType) ? metaType : field.Choice?.Type,
             metaType switch
             {
                 "icon" => AssetKind.Icon,
