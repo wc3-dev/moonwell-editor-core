@@ -1,0 +1,95 @@
+using MoonwellEditor.Files;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Info;
+using War3Net.Build.Widget;
+
+namespace MoonwellEditor.MapScript;
+
+/// <summary>What World Editor makes a map's script from, besides the triggers.</summary>
+/// <param name="Read">A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none.</param>
+/// <param name="Field">
+/// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
+/// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none.
+/// </param>
+/// <param name="Custom">Whether an id is one of the map's custom items.</param>
+public sealed record ScriptSources(Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Custom);
+
+/// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
+internal sealed class PlacedFiles
+{
+    // World Editor's versions by their build: 6060 is 1.31, with 24 players, and 7000 is 2.0.
+    private const int Editor131 = 6060;
+    private const int Editor20 = 7000;
+
+    private readonly ScriptSources _sources;
+    private readonly Lazy<MapInfo?> _info;
+    private readonly Lazy<MapUnits?> _units;
+    private readonly Lazy<MapRegions?> _regions;
+    private readonly Lazy<MapCameras?> _cameras;
+    private readonly Lazy<MapDoodads?> _doodads;
+    private readonly Lazy<MapEnvironment?> _terrain;
+    private readonly Lazy<TerrainGrid> _ground;
+
+    public PlacedFiles(ScriptSources sources)
+    {
+        _sources = sources;
+        _info = Parsed(MapInfo.FileName, reader => reader.ReadMapInfo());
+        _units = Parsed(MapUnits.FileName, reader => reader.ReadMapUnits());
+        _regions = Parsed(MapRegions.FileName, reader => reader.ReadMapRegions());
+        _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
+        _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
+        _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
+    }
+
+    public MapInfo Info => _info.Value
+        ?? throw new InvalidDataException(Texts.Get("script.noFile", ("name", MapInfo.FileName)));
+
+    public MapEnvironment Terrain => _terrain.Value
+        ?? throw new InvalidDataException(Texts.Get("script.noFile", ("name", MapEnvironment.FileName)));
+
+    /// <summary>Whether the map has a file of placed units and items, even an empty one.</summary>
+    public bool HasUnits => _units.Value != null;
+
+    public IReadOnlyList<UnitData> Units => _units.Value?.Units ?? [];
+
+    public IReadOnlyList<Region> Regions => _regions.Value?.Regions ?? [];
+
+    public MapCameras? Cameras => _cameras.Value;
+
+    public MapDoodads? Doodads => _doodads.Value;
+
+    /// <summary>True for a map whose script is Lua.</summary>
+    public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;
+
+    /// <summary>How many players a map can have in the World Editor it was saved with; the neutral ones come after them.</summary>
+    public int Players => (int)Info.EditorVersion >= Editor131 ? 24 : 12;
+
+    /// <summary>Whether every unit, item and destructable is made with its skin, also one that has its own type's.</summary>
+    public bool Skins => Info.FormatVersion >= MapInfoFormatVersion.v31;
+
+    /// <summary>Whether the map was saved with World Editor 2.0 or later.</summary>
+    public bool Editor2 => (int)Info.EditorVersion >= Editor20;
+
+    /// <summary>The ground's height at a point.</summary>
+    public float GroundAt(float x, float y) => _ground.Value.GroundAt(x, y);
+
+    /// <summary>An object's value of a field; null for none.</summary>
+    public string? Field(string id, string field) => _sources.Field(id, field);
+
+    /// <summary>Whether an id is one of the map's custom items.</summary>
+    public bool Custom(string id) => _sources.Custom(id);
+
+    private Lazy<T?> Parsed<T>(string name, Func<BinaryReader, T> read)
+        where T : class => new(() =>
+    {
+        if (_sources.Read(name) is not { } bytes)
+        {
+            return null;
+        }
+
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        return read(reader);
+    });
+}

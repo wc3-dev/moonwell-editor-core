@@ -1,0 +1,500 @@
+using System.Text.RegularExpressions;
+
+namespace MoonwellEditor.MapScript;
+
+/// <summary>Some lines of a script, one after another.</summary>
+/// <param name="From">The first.</param>
+/// <param name="To">The one after the last.</param>
+internal readonly record struct LineRange(int From, int To);
+
+/// <summary>
+/// A map's script by its lines, and where World Editor has each thing in it: the globals, its parts (<see cref="Section"/>)
+/// and the calls of <c>main</c>.
+/// </summary>
+internal sealed partial class Script
+{
+    private const string Rule = "//***************************************************************************";
+    private const string TitleStart = "//*  ";
+
+    // A banner's five lines and the blank one after them.
+    private const int BannerLines = 6;
+
+    // The variables World Editor makes, by how their names start, in the order it declares them.
+    private static readonly string[] VariableKinds =
+        ["gg_rct_", "gg_cam_", "gg_snd_", "gg_trg_", "gg_unit_", "gg_item_", "gg_dest_", "gg_rg_"];
+
+    // What main calls to make the map's things, in World Editor's order, and the call after them, which every main has.
+    private static readonly string[] CallOrder =
+    [
+        "InitSounds", "CreateRegions", "CreateCameras", "InitUpgrades", "InitTechTree", "CreateAllDestructables",
+        "CreateAllItems", "InitRandomGroups", "CreateAllUnits", "InitBlizzard",
+    ];
+
+    private readonly string _lineEnd;
+
+    /// <summary>The script <paramref name="text"/>, in Lua or else in JASS.</summary>
+    public Script(string text, bool lua)
+        : this(
+            text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n",
+            lua,
+            [.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')])
+    {
+    }
+
+    private Script(string lineEnd, bool lua, List<string> lines)
+    {
+        _lineEnd = lineEnd;
+        Lua = lua;
+        Lines = lines;
+    }
+
+    /// <summary>True for Lua, false for JASS.</summary>
+    public bool Lua { get; }
+
+    /// <summary>Its lines, without their ends.</summary>
+    public List<string> Lines { get; }
+
+    /// <summary>Whether it has a place for globals: in Lua, one that has no globals yet has it before its first function.</summary>
+    public bool HasGlobals => Lua
+        ? Lines.Exists(IsFunction)
+        : Lines.Contains("globals") && Lines.Contains("endglobals");
+
+    /// <summary>
+    /// The line after the globals: JASS's <c>endglobals</c>, or a Lua script's first function, which is its first line when
+    /// it has no globals. 0 too when the script has neither.
+    /// </summary>
+    public int GlobalsEnd => Math.Max(Lua ? Lines.FindIndex(IsFunction) : Lines.IndexOf("endglobals"), 0);
+
+    /// <summary>A copy, to change without changing this one.</summary>
+    public Script Copy() => new(_lineEnd, Lua, [.. Lines]);
+
+    /// <summary>The script's text, with the line ends it had.</summary>
+    public override string ToString() => string.Join(_lineEnd, Lines);
+
+    /// <summary>
+    /// World Editor's parts, in the script's order. In JASS a part goes from its banner to the next one, starting with the
+    /// first custom script banner: an older World Editor wrote that one twice, the code under the second, with the parts
+    /// that make things between them. In Lua it goes from its first function to the end of its last, and only the parts that
+    /// make things are found.
+    /// </summary>
+    public IReadOnlyList<(Section Section, LineRange At)> Parts()
+    {
+        if (Lua)
+        {
+            return [.. ThingFunctions().GroupBy(function => function.Section).Select(part =>
+                (part.Key, new LineRange(part.Min(function => function.At.From), part.Max(function => function.At.To))))];
+        }
+
+        var banners = new List<(Section Section, int At)>();
+        for (var i = 2; i + 2 < Lines.Count; i++)
+        {
+            if (TitleAt(i) is { } section && (banners.Count > 0 || section == Section.CustomScript))
+            {
+                banners.Add((section, i - 2));
+            }
+        }
+
+        return [.. banners.Select((banner, i) =>
+            (banner.Section, new LineRange(banner.At, i + 1 < banners.Count ? banners[i + 1].At : Lines.Count)))];
+    }
+
+    /// <summary>A part's lines, without its banner; none when the script does not have the part.</summary>
+    public IReadOnlyList<string> Part(Section section)
+    {
+        foreach (var (each, at) in Parts())
+        {
+            if (each == section)
+            {
+                var from = Math.Min(Lua ? at.From : at.From + BannerLines, at.To);
+                return Lines.GetRange(from, at.To - from);
+            }
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Puts <paramref name="written"/> in the place of a part that makes things: where the script has the part, else where
+    /// World Editor would have it. With no lines the part goes. False when the script is not laid out as World Editor's.
+    /// </summary>
+    public bool PutPart(Section section, IReadOnlyList<string> written) =>
+        Lua ? PutFunctions(section, written) : PutSection(section, written);
+
+    /// <summary>
+    /// The lines a save of the triggers writes again: the map's own code, and the triggers. Null when the script is not laid
+    /// out as World Editor's. In Lua the custom script items come right after <c>InitGlobals</c>, and the custom script code
+    /// only after the functions that make things, so there the second range starts with that code. On a Lua map with no such
+    /// functions the two are one after the other: the first range is then empty, and the second has both.
+    /// </summary>
+    public (LineRange Custom, LineRange Triggers)? TriggerPlaces() => Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
+
+    /// <summary>
+    /// A function without parameters, from its first line to its end; null when the script has none of the name, or it does
+    /// not end.
+    /// </summary>
+    public LineRange? Function(string name)
+    {
+        var from = Lines.IndexOf(Lua ? $"function {name}()" : $"function {name} takes nothing returns nothing");
+        return from >= 0 && EndOf(from) is var end and >= 0 ? new LineRange(from, end + 1) : null;
+    }
+
+    /// <summary>The line that ends the function that starts at a line; -1 when it does not end.</summary>
+    public int EndOf(int function)
+    {
+        if (!Lua)
+        {
+            return Lines.IndexOf("endfunction", function);
+        }
+
+        // World Editor's Lua has no indent, so the blocks are counted.
+        var depth = 0;
+        for (var i = function; i < Lines.Count; i++)
+        {
+            var line = Lines[i].Trim();
+            if (OpensBlock(line))
+            {
+                depth++;
+            }
+            else if (line == "end" && --depth == 0)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Whether a line of World Editor's Lua, without its indent, starts what an <c>end</c> of its own ends.</summary>
+    public static bool OpensBlock(string line) =>
+        IsFunction(line)
+        || (line.StartsWith("if ", StringComparison.Ordinal) && line.EndsWith(" then", StringComparison.Ordinal))
+        || line.EndsWith(" do", StringComparison.Ordinal);
+
+    /// <summary>Whether a line starts a function.</summary>
+    public static bool IsFunction(string line) => line.StartsWith("function ", StringComparison.Ordinal);
+
+    /// <summary>The lines of a function that call one of some natives, whose names their calls start with.</summary>
+    public IReadOnlyList<int> CallsIn(string function, IReadOnlyList<string> natives)
+    {
+        if (Function(function) is not { } body)
+        {
+            return [];
+        }
+
+        var starts = natives.Select(native => (Lua ? "" : "call") + native + "(").ToList();
+        return [.. Enumerable.Range(body.From, body.To - body.From)
+            .Where(at => starts.Exists(start => Spaceless(Lines[at]).StartsWith(start, StringComparison.Ordinal)))];
+    }
+
+    /// <summary>Whether <c>main</c> calls a function of the script's.</summary>
+    public bool MainCalls(string name) => Function("main") is { } main && CallIn(main, name) >= 0;
+
+    /// <summary>
+    /// Has <c>main</c> call a function that makes things, or not, each call before the ones World Editor writes after it.
+    /// False when the script has no <c>main</c> as World Editor writes it.
+    /// </summary>
+    public bool PutCall(string name, bool wanted)
+    {
+        if (Function("main") is not { } main || CallIn(main, "InitBlizzard") is var last && last < 0)
+        {
+            return false;
+        }
+
+        var at = CallIn(main, name);
+        if (at >= 0 && !wanted)
+        {
+            Lines.RemoveAt(at);
+        }
+        else if (at < 0 && wanted)
+        {
+            var place = CallOrder[(Array.IndexOf(CallOrder, name) + 1)..].Select(later => CallIn(main, later)).First(found => found >= 0);
+            Lines.Insert(place, Lines[last].Replace("InitBlizzard", name, StringComparison.Ordinal));
+        }
+
+        return true;
+    }
+
+    /// <summary>The globals' lines that declare the variables World Editor makes of one kind, by how their names start.</summary>
+    public IReadOnlyList<int> Variables(string kind)
+    {
+        var declaration = new Regex(Lua ? $@"^{kind}\w+ = " : $@"^\s*\w+(?:\s+array)?\s+{kind}\w+");
+        return [.. Enumerable.Range(0, GlobalsEnd).Where(at => declaration.IsMatch(Lines[at]))];
+    }
+
+    /// <summary>
+    /// Puts <paramref name="written"/>, declarations, in the place of the variables of one kind: where the script has them,
+    /// else by World Editor's order of kinds. False when the script has no place for globals.
+    /// </summary>
+    public bool PutVariables(string kind, IReadOnlyList<string> written)
+    {
+        if (!HasGlobals)
+        {
+            return false;
+        }
+
+        var old = Variables(kind);
+        foreach (var at in old.Reverse())
+        {
+            Lines.RemoveAt(at);
+        }
+
+        if (written.Count > 0)
+        {
+            InsertVariables(kind, old.Count > 0 ? old[0] : PlaceOf(kind), written);
+        }
+        else if (!Lua && !Lines.Take(GlobalsEnd).Any(line => KindOf(line) >= 0))
+        {
+            // Without variables the comment above them goes, and the blank line above that.
+            var comment = Lines.FindIndex(0, GlobalsEnd, line => line.Trim() == "// Generated");
+            if (comment >= 0)
+            {
+                var blank = comment > 0 && Lines[comment - 1].Length == 0 ? 1 : 0;
+                Lines.RemoveRange(comment - blank, blank + 1);
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Declares one more variable, after the last of <paramref name="before"/> the script has, else before the others of its
+    /// kind, else by World Editor's order of kinds. False when the script has no place for globals.
+    /// </summary>
+    public bool AddVariable(string kind, string declaration, IReadOnlyCollection<string> before)
+    {
+        if (!HasGlobals)
+        {
+            return false;
+        }
+
+        var others = Variables(kind);
+        var previous = others.Where(at => before.Contains(NameIn(Lines[at]))).DefaultIfEmpty(-1).Max();
+        InsertVariables(kind, previous >= 0 ? previous + 1 : others.Count > 0 ? others[0] : PlaceOf(kind), [declaration]);
+        return true;
+    }
+
+    /// <summary>The first name of World Editor's in a line; "" for none.</summary>
+    public static string NameIn(string line) => GeneratedName().Match(line).Value;
+
+    [GeneratedRegex(@"(?<!\w)(?:gg_(?:unit|item|dest)_.{4}_\d{4,}|gg_\w+)")]
+    private static partial Regex GeneratedName();
+
+    [GeneratedRegex(@"\bgg_[a-z]+_")]
+    private static partial Regex VariableKind();
+
+    [GeneratedRegex(@"^function (\w+)\(\)$")]
+    private static partial Regex LuaFunction();
+
+    // World Editor's versions space a call's parentheses differently.
+    private static string Spaceless(string line) => string.Concat(line.Where(each => !char.IsWhiteSpace(each)));
+
+    private static int KindOf(string line) =>
+        VariableKind().Match(line) is { Success: true } match ? Array.IndexOf(VariableKinds, match.Value) : -1;
+
+    private int CallIn(LineRange body, string name) =>
+        Lines.FindIndex(body.From, body.To - body.From, line => Spaceless(line) == (Lua ? name + "()" : $"call{name}()"));
+
+    // The part whose banner has its title at a line; null when there is none.
+    private Section? TitleAt(int line) =>
+        Lines[line].StartsWith(TitleStart, StringComparison.Ordinal)
+        && Lines[line - 2] == Rule && Lines[line - 1] == "//*" && Lines[line + 1] == "//*" && Lines[line + 2] == Rule
+            ? Sections.OfTitle(Lines[line][TitleStart.Length..])
+            : null;
+
+    private int PlaceOf(string kind)
+    {
+        var rank = Array.IndexOf(VariableKinds, kind);
+        var generated = Enumerable.Range(0, GlobalsEnd).Where(at => KindOf(Lines[at]) >= 0).ToList();
+        var later = generated.FindIndex(at => KindOf(Lines[at]) > rank);
+        return later >= 0 ? generated[later] : generated.Count > 0 ? generated[^1] + 1 : GlobalsEnd;
+    }
+
+    private void InsertVariables(string kind, int place, IReadOnlyList<string> written)
+    {
+        var globals = Lines.Take(GlobalsEnd).ToList();
+        Lines.InsertRange(place, written);
+        if (!Lua && !globals.Exists(line => KindOf(line) >= 0 || line.Trim() == "// Generated"))
+        {
+            var user = globals.Exists(line => line.Trim() == "// User-defined");
+            Lines.InsertRange(place, user ? ["", "    // Generated"] : ["    // Generated"]);
+        }
+    }
+
+    private bool PutSection(Section section, IReadOnlyList<string> written)
+    {
+        var parts = Parts();
+        if (!parts.Any(part => part.Section == Section.Triggers))
+        {
+            return false;
+        }
+
+        foreach (var (each, at) in parts)
+        {
+            if (each != section)
+            {
+                continue;
+            }
+
+            if (written.Count == 0)
+            {
+                Lines.RemoveRange(at.From, at.To - at.From);
+            }
+            else
+            {
+                var body = Math.Min(at.From + BannerLines, at.To);
+                Lines.RemoveRange(body, at.To - body);
+                Lines.InsertRange(body, written);
+            }
+
+            return true;
+        }
+
+        if (written.Count > 0)
+        {
+            // Before the first part after it. Where the custom script banner is there twice, the second ends the parts that
+            // make things.
+            var next = parts.Skip(1).First(part => part.Section > section || part.Section == Section.CustomScript).At.From;
+            Lines.InsertRange(next, [Rule, "//*", TitleStart + Sections.Title(section), "//*", Rule, "", .. written]);
+        }
+
+        return true;
+    }
+
+    private (LineRange Custom, LineRange Triggers)? JassTriggerPlaces()
+    {
+        // An older World Editor wrote the custom script banner twice, the code under the second.
+        var parts = Parts();
+        var custom = parts.LastOrDefault(part => part.Section == Section.CustomScript).At;
+        var triggers = parts.FirstOrDefault(part => part.Section == Section.Triggers && part.At.From >= custom.To).At;
+        if (triggers.To == 0)
+        {
+            return null;
+        }
+
+        // A trigger's own text may have a banner like World Editor's: the triggers end only after the function that starts them.
+        var start = Lines.IndexOf("function InitCustomTriggers takes nothing returns nothing", triggers.From);
+        var end = parts.Select(part => part.At.From).FirstOrDefault(from => from > Math.Max(start, triggers.From));
+        return end == 0
+            ? null
+            : (new LineRange(custom.From + BannerLines - 1, custom.To), new LineRange(triggers.From + BannerLines - 1, end));
+    }
+
+    private (LineRange Custom, LineRange Triggers)? LuaTriggerPlaces()
+    {
+        var main = Lines.IndexOf("function main()");
+        if (Function("InitGlobals") is not { } initGlobals || initGlobals.To > main)
+        {
+            return null;
+        }
+
+        // World Editor has the functions that come after the triggers right before main. With all of them before the functions
+        // that make things instead, as the editor before this one wrote a map's first thing for a while, they would be taken
+        // for custom script items here, and lost.
+        var after = AfterTriggers(main);
+        var things = ThingFunctions().FindAll(function => function.At.From >= initGlobals.To);
+        if (things.Count > 0 && after == main && Enumerable.Range(0, things[0].At.From).Any(IsAfterTriggers))
+        {
+            return null;
+        }
+
+        // The triggers end with the last function that starts them, or, with none, where the functions after them start.
+        var from = things.Count > 0 ? EndOf(things[^1].At.From) + 1 : initGlobals.To;
+        var starts = Math.Max(
+            Lines.LastIndexOf("function InitCustomTriggers()", main), Lines.LastIndexOf("function RunInitializationTriggers()", main));
+        var end = starts >= from ? EndOf(starts) + 1 : after;
+        return end < from ? null : (new LineRange(initGlobals.To, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
+    }
+
+    // The first of the functions World Editor has right before main, for upgrades, techs and players; main when it has none.
+    private int AfterTriggers(int main)
+    {
+        var first = main;
+        while (true)
+        {
+            var end = Lines.FindLastIndex(first - 1, line => line.Length > 0);
+            var from = end < 0 ? -1 : Lines.FindLastIndex(end, IsFunction);
+            if (from < 0 || !IsAfterTriggers(from) || EndOf(from) != end)
+            {
+                return first;
+            }
+
+            first = from;
+        }
+    }
+
+    private bool IsAfterTriggers(int line) =>
+        LuaFunction().Match(Lines[line]) is { Success: true } match && Sections.OfFunction(match.Groups[1].Value) is > Section.Triggers;
+
+    // World Editor's functions that make things in a Lua map's script, each from its first line to the blank line after its
+    // end.
+    // shortcut: a function of the map's own Lua named as one of World Editor's, at a line's start, is taken for World
+    // Editor's; tell them apart by the map's custom script code if a map ever does that.
+    private List<(Section Section, LineRange At)> ThingFunctions()
+    {
+        var functions = new List<(Section Section, LineRange At)>();
+        var main = Lines.IndexOf("function main()");
+        for (var i = 0; i < main; i++)
+        {
+            if (LuaFunction().Match(Lines[i]) is { Success: true } match
+                && Sections.OfFunction(match.Groups[1].Value) is { } section && Sections.MakesThings(section))
+            {
+                var to = After(i);
+                functions.Add((section, new LineRange(i, to)));
+                i = to - 1;
+            }
+        }
+
+        return functions;
+    }
+
+    // The line after a function's end and the blank line after that.
+    private int After(int function)
+    {
+        var end = EndOf(function);
+        if (end < 0)
+        {
+            throw new InvalidDataException(Files.Texts.Get("script.noEnd", ("function", Lines[function])));
+        }
+
+        return end + 1 < Lines.Count && Lines[end + 1].Length == 0 ? end + 2 : end + 1;
+    }
+
+    // A part where it is; a new one before the first function of a part after it, else after the last of a part before it.
+    // The map's first goes right after InitGlobals, and nothing of World Editor's may come between: a save of the triggers
+    // takes what stands there for custom script items, and writes only those again.
+    private bool PutFunctions(Section section, IReadOnlyList<string> written)
+    {
+        var functions = ThingFunctions();
+        var have = functions.FindAll(function => function.Section == section);
+        if (have.Count > 0)
+        {
+            var (from, to) = (have.Min(function => function.At.From), have.Max(function => function.At.To));
+            Lines.RemoveRange(from, to - from);
+            Lines.InsertRange(from, written);
+            return true;
+        }
+
+        if (written.Count == 0)
+        {
+            return true;
+        }
+
+        var main = Lines.IndexOf("function main()");
+        if (main < 0)
+        {
+            return false;
+        }
+
+        // A script with no InitGlobals has the first before main: a save of the triggers leaves such a script as it is.
+        var next = functions.FindIndex(function => function.Section > section);
+        var previous = functions.FindLastIndex(function => function.Section < section);
+        var initGlobals = Lines.IndexOf("function InitGlobals()", 0, main);
+        Lines.InsertRange(
+            next >= 0 ? functions[next].At.From
+            : previous >= 0 ? functions[previous].At.To
+            : initGlobals >= 0 ? After(initGlobals)
+            : main,
+            written);
+        return true;
+    }
+}

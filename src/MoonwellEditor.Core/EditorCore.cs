@@ -1,6 +1,7 @@
 using Moonwell.GameData;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
@@ -139,7 +140,7 @@ public sealed class EditorCore : IDisposable
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
-        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map)];
+        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map), new TriggersPart(map, _game.Need())];
 }
 
 /// <summary>What of the page's look the window shares.</summary>

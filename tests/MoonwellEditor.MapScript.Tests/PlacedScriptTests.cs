@@ -1,0 +1,147 @@
+using System.Text.RegularExpressions;
+using MoonwellEditor.Files;
+using War3Net.Build.Environment;
+using War3Net.Build.Widget;
+
+namespace MoonwellEditor.MapScript.Tests;
+
+/// <summary>The first things placed on a Lua map, and placed things that triggers name.</summary>
+public sealed class PlacedScriptTests
+{
+    [Theory]
+    [InlineData(MapRegions.FileName, "gg_rct_Region_000 = nil\r\n", "CreateRegions", "CreateRegions")]
+    [InlineData(MapCameras.FileName, "gg_cam_Camera_000 = nil\r\n", "CreateCameras", "CreateCameras")]
+    [InlineData(MapUnits.FileName, "", "CreateUnitsForPlayer0 CreatePlayerBuildings CreatePlayerUnits CreateAllUnits", "CreateAllUnits")]
+    [InlineData(MapDoodads.FileName, "gg_dest_LTlt_0000 = nil\r\n", "Doodad000000_DropItems CreateAllDestructables", "CreateAllDestructables")]
+    public void A_maps_first_thing_gets_its_functions_in_World_Editors_order(string file, string globals, string made, string call)
+    {
+        var written = PlaceFirst(file);
+
+        Assert.StartsWith(globals + "function InitGlobals()\r\n", written);
+        Assert.Contains($"\r\n{call}()\r\nInitBlizzard()\r\n", written);
+        Assert.Equal(
+            $"InitGlobals {made} InitCustomPlayerSlots InitCustomTeams main config",
+            string.Join(" ", Regex.Matches(written, @"(?m)^function (\w+)\(").Select(match => match.Groups[1].Value)));
+    }
+
+    // Its variable is the script's only one, so the script has none while the part is written again.
+    [Fact]
+    public void A_maps_only_region_can_be_renamed_and_removed_again()
+    {
+        var first = SmallMap.First(MapRegions.FileName);
+        var renamed = SmallMap.Regions(regions => regions.Add(SmallMap.NewRegion("Gate")));
+        var placed = PlaceFirst(MapRegions.FileName);
+
+        var change = SmallMap.Save(placed, MapRegions.FileName, first, renamed);
+
+        Assert.Empty(change.Notes);
+        Assert.Equal(placed.Replace("gg_rct_Region_000", "gg_rct_Gate", StringComparison.Ordinal), change.Text);
+
+        change = SmallMap.Save(change.Text!, MapRegions.FileName, renamed, SmallMap.File(MapRegions.FileName));
+
+        Assert.Empty(change.Notes);
+        Assert.Equal(SmallMap.Script, change.Text);
+    }
+
+    [Fact]
+    public void A_script_with_no_functions_is_left_as_it_is_and_says_so()
+    {
+        var change = SmallMap.Save(
+            "x = 1\r\n", MapRegions.FileName, SmallMap.File(MapRegions.FileName), SmallMap.First(MapRegions.FileName));
+
+        Assert.Null(change.Text);
+        Assert.Equal([Texts.Get("script.partCut", ("part", Texts.Get("script.part.regions")))], change.Notes);
+    }
+
+    // A folder's files are written one by one, the script first. When one after it fails, the next save finds the script
+    // ahead of that file.
+    [Fact]
+    public void A_script_that_already_has_what_changed_is_left_and_says_nothing()
+    {
+        var change = SmallMap.Save(
+            PlaceFirst(MapUnits.FileName), MapUnits.FileName, SmallMap.File(MapUnits.FileName), SmallMap.First(MapUnits.FileName));
+
+        Assert.Null(change.Text);
+        Assert.Empty(change.Notes);
+    }
+
+    [Fact]
+    public void A_unit_and_an_item_that_triggers_name_are_made_into_variables_in_the_files_order()
+    {
+        var units = SmallMap.Units(units => units.AddRange(
+        [
+            SmallMap.NewUnit("hpea", 7, 100, 200), SmallMap.NewUnit("hfoo", 2, 300, 400), SmallMap.NewUnit("ratf", 3, 500, 600, item: true),
+        ]));
+        var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text!;
+
+        var one = SmallMap.Save(placed, MapUnits.FileName, units, units, SmallMap.Use("gg_unit_hfoo_0002"));
+
+        // With World Editor's form the unit's other lines name the variable too, so another name later is no trouble.
+        Assert.Empty(one.Notes);
+        Assert.Empty(one.Missing);
+        Assert.StartsWith("gg_unit_hfoo_0002 = nil\r\nfunction InitGlobals()", one.Text);
+        Assert.Contains("\r\ngg_unit_hfoo_0002 = BlzCreateUnitWithSkin(p, FourCC(\"hfoo\"), 300.0, 400.0, 0.000, FourCC(\"hfoo\"))\r\n", one.Text);
+
+        var all = SmallMap.Save(one.Text!, MapUnits.FileName, units, units, SmallMap.Use("gg_item_ratf_0003", "gg_unit_hfoo_0002", "gg_unit_hpea_0007"));
+
+        Assert.Empty(all.Missing);
+        Assert.StartsWith("gg_unit_hpea_0007 = nil\r\ngg_unit_hfoo_0002 = nil\r\ngg_item_ratf_0003 = nil\r\nfunction InitGlobals()", all.Text);
+        Assert.Contains("\r\ngg_item_ratf_0003 = BlzCreateItemWithSkin(FourCC(\"ratf\"), 500.0, 600.0, FourCC(\"ratf\"))\r\n", all.Text);
+        Assert.Contains("\r\nBlzSetItemColor(gg_item_ratf_0003, ConvertPlayerColor(0))\r\n", all.Text);
+    }
+
+    // The editor before this one set a unit that a trigger named for the first time in a line of its own. It then took the
+    // script's units for changed by hand, so the next unit placed never came into the game.
+    [Fact]
+    public void A_unit_set_in_a_line_of_its_own_is_made_into_its_variable_by_the_next_save()
+    {
+        static UnitData Hurt()
+        {
+            var unit = SmallMap.NewUnit("hfoo", 2, 300, 400);
+            unit.HP = 50;
+            return unit;
+        }
+
+        var before = SmallMap.Units(units => units.Add(Hurt()));
+        var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), before).Text!;
+        var made = "u = BlzCreateUnitWithSkin(p, FourCC(\"hfoo\"), 300.0, 400.0, 0.000, FourCC(\"hfoo\"))\r\n";
+        var old = "gg_unit_hfoo_0002 = nil\r\n" + placed.Replace(made, made + "gg_unit_hfoo_0002 = u\r\n", StringComparison.Ordinal);
+        Assert.NotEqual(placed.Length + "gg_unit_hfoo_0002 = nil\r\n".Length, old.Length);
+        var after = SmallMap.Units(units => units.AddRange([Hurt(), SmallMap.NewUnit("hpea", 3)]));
+
+        var change = SmallMap.Save(old, MapUnits.FileName, before, after);
+
+        Assert.Empty(change.Notes);
+        Assert.Contains("\r\ngg_unit_hfoo_0002 = BlzCreateUnitWithSkin(p, FourCC(\"hfoo\")", change.Text);
+        Assert.Contains("\r\nlife = GetUnitState(gg_unit_hfoo_0002, UNIT_STATE_LIFE)\r\n", change.Text);
+        Assert.Contains("\r\nu = BlzCreateUnitWithSkin(p, FourCC(\"hpea\")", change.Text);
+        Assert.DoesNotContain("gg_unit_hfoo_0002 = u\r\n", change.Text);
+    }
+
+    [Fact]
+    public void A_unit_in_a_script_changed_by_hand_is_set_after_the_line_that_makes_it()
+    {
+        var units = SmallMap.Units(units => units.AddRange(
+            [SmallMap.NewUnit("hfoo", 2, 300, 400), SmallMap.NewUnit("ratf", 3, 500, 600, item: true)]));
+        var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text!;
+        var byHand = placed.Replace("CreatePlayerBuildings()\r\nCreatePlayerUnits()", "print(1)\r\nCreatePlayerUnits()", StringComparison.Ordinal);
+        Assert.NotEqual(placed, byHand);
+
+        var change = SmallMap.Save(byHand, MapUnits.FileName, units, units, SmallMap.Use("gg_unit_hfoo_0002", "gg_item_ratf_0003", "gg_unit_hfoo_0009"));
+
+        Assert.Equal(["gg_unit_hfoo_0009"], change.Missing);
+        Assert.StartsWith("gg_unit_hfoo_0002 = nil\r\ngg_item_ratf_0003 = nil\r\nfunction InitGlobals()", change.Text);
+        Assert.Contains("300.0, 400.0, 0.000, FourCC(\"hfoo\"))\r\ngg_unit_hfoo_0002 = u\r\n", change.Text);
+        Assert.Contains("500.0, 600.0, FourCC(\"ratf\"))\r\ngg_item_ratf_0003 = i\r\n", change.Text);
+        Assert.Contains("print(1)", change.Text);
+    }
+
+    // The script after a save that puts the first thing in one of the map's files.
+    private static string PlaceFirst(string file)
+    {
+        var change = SmallMap.Save(SmallMap.Script, file, SmallMap.File(file), SmallMap.First(file));
+
+        Assert.Empty(change.Notes);
+        return change.Text!;
+    }
+}

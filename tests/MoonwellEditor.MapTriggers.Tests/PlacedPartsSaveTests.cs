@@ -1,0 +1,314 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using War3Net.Build.Common;
+using War3Net.Build.Environment;
+using War3Net.Build.Info;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+
+namespace MoonwellEditor.MapTriggers.Tests;
+
+/// <summary>Saves that change one thing of a copy of an install map, and what the script has afterwards.</summary>
+public sealed class PlacedPartsSaveTests
+{
+    // A JASS map with a camera, item tables and random groups (its triggers use every region); one with regions no trigger
+    // uses; a Lua map with regions, a camera and destructables of its script's; one with no regions or cameras.
+    private const string Monolith = "Maps/FrozenThrone/Scenario/(4)Monolith.w3x";
+    private const string CandyWar = "Maps/FrozenThrone/Scenario/(10)ExtremeCandyWar2004.w3x";
+    private const string Hollow = InstallMaps.ForgottenHollow;
+    private const string Lost = InstallMaps.LostTemple;
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_moved_region_is_made_where_it_is_now_and_nothing_else_changes(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var before = map.Script;
+        var name = "";
+        map.Regions(regions =>
+        {
+            regions[0].Left = -4096f;
+            regions[0].Right = -3968f;
+            name = TriggerNames.Region(regions[0].Name);
+        });
+
+        Assert.Equal("", map.Save());
+
+        var changed = before.Split('\n').Zip(map.Script.Split('\n')).Where(pair => pair.First != pair.Second).ToList();
+        var line = Assert.Single(changed).Second;
+        Assert.Contains(name + " = Rect(", line);
+        Assert.Contains("-4096.0", line);
+        Assert.Equal(before.Split('\n').Length, map.Script.Split('\n').Length);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    [InlineData(Lost)]
+    public void A_new_region_gets_its_variable_and_its_rect_and_weather(string path)
+    {
+        using var map = EditedMap.Of(path);
+        map.Regions(regions => regions.Add(new Region
+        {
+            Name = "Dragon's Lair ",
+            Left = -256f,
+            Bottom = -128f,
+            Right = 256f,
+            Top = 128f,
+            CreationNumber = 9000,
+            AmbientSound = "",
+            WeatherType = (WeatherType)"RAhr".FromRawcode(),
+        }));
+
+        Assert.Equal("", map.Save());
+
+        var script = map.Script;
+        Assert.Matches(map.Lua ? "(?m)^gg_rct_Dragon_s_Lair = nil" : @"(?m)^\s*rect\s+gg_rct_Dragon_s_Lair\s*= null", script);
+        Assert.Contains("gg_rct_Dragon_s_Lair = Rect(" + (map.Lua ? "-256.0, -128.0, 256.0, 128.0)" : " -256.0, -128.0, 256.0, 128.0 )"), script);
+        Assert.Contains("AddWeatherEffect(" + (map.Lua ? "gg_rct_Dragon_s_Lair, FourCC(\"RAhr\"))" : " gg_rct_Dragon_s_Lair, 'RAhr' )"), script);
+        Assert.Equal(1, Count(script, map.Lua ? "\nCreateRegions()" : "call CreateRegions("));
+        Assert.Equal(1, Count(script, "function CreateRegions"));
+    }
+
+    [InstallTheory]
+    [InlineData(CandyWar)]
+    [InlineData(Hollow)]
+    public void A_removed_region_leaves_the_script(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var (unused, _) = RegionNames(map.Script);
+        map.Regions(regions => regions.RemoveAll(region => TriggerNames.Region(region.Name) == unused));
+
+        Assert.Equal("", map.Save());
+        Assert.DoesNotMatch(unused + @"\b", map.Script);
+    }
+
+    [InstallTheory]
+    [InlineData(CandyWar)]
+    [InlineData(Hollow)]
+    public void A_renamed_region_nothing_uses_is_renamed(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var (unused, _) = RegionNames(map.Script);
+        map.Regions(regions => regions.Single(region => TriggerNames.Region(region.Name) == unused).Name = "Renamed Here");
+
+        Assert.Equal("", map.Save());
+        Assert.DoesNotMatch(unused + @"\b", map.Script);
+        Assert.Equal(2, Regex.Matches(map.Script, @"gg_rct_Renamed_Here\b").Count);
+    }
+
+    [InstallFact]
+    public void A_renamed_region_the_script_still_uses_keeps_the_scripts_regions_and_says_so()
+    {
+        using var map = EditedMap.Of(CandyWar);
+        var (_, used) = RegionNames(map.Script);
+        var before = map.Script;
+        map.Regions(regions => regions.Single(region => TriggerNames.Region(region.Name) == used).Name = "Renamed Here");
+
+        var note = map.Save();
+
+        Assert.Equal(Texts.Get("script.partUsed", ("part", Texts.Get("script.part.regions")), ("name", used)), note);
+        Assert.Equal(before, map.Script);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_moved_camera_and_a_new_one_are_written(string path)
+    {
+        using var map = EditedMap.Of(path);
+        map.Cameras(cameras =>
+        {
+            cameras[0].TargetPosition = new Vector2(123f, -456f);
+            var first = cameras[0];
+            cameras.Add(new Camera
+            {
+                Name = "Second Look",
+                TargetPosition = new Vector2(1f, 2f),
+                TargetDistance = 1650f,
+                Rotation = 90f,
+                AngleOfAttack = first.AngleOfAttack,
+                FieldOfView = first.FieldOfView,
+                FarClippingPlane = first.FarClippingPlane,
+                NearClippingPlane = first.NearClippingPlane,
+            });
+        });
+
+        Assert.Equal("", map.Save());
+
+        var script = map.Script;
+        Assert.Contains("123.0, -456.0, 0.0", script);
+        Assert.Matches(map.Lua ? "(?m)^gg_cam_Second_Look = nil" : @"(?m)^\s*camerasetup\s+gg_cam_Second_Look\s*= null", script);
+        Assert.Contains("gg_cam_Second_Look = CreateCameraSetup(", script);
+        Assert.Equal(1, Count(script, "function CreateCameras"));
+    }
+
+    [InstallFact]
+    public void A_first_camera_gets_the_part_and_mains_call_and_removing_it_takes_them_away()
+    {
+        using var map = EditedMap.Of(Lost);
+        var before = map.Script;
+        map.Cameras(cameras => cameras.Add(new Camera { Name = "Only", TargetDistance = 1650f }));
+
+        Assert.Equal("", map.Save());
+        Assert.Contains("//*  Cameras", map.Script);
+        Assert.Equal(1, Count(map.Script, "call CreateCameras("));
+
+        map.Cameras(cameras => cameras.Clear());
+
+        Assert.Equal("", map.Save());
+        Assert.Equal(before, map.Script);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void New_camera_bounds_are_set_in_main(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var before = map.Script;
+        map.Info(info =>
+        {
+            var margin = info.CameraBoundsComplements!;
+            info.CameraBoundsComplements = new(margin.Left + 2, margin.Right, margin.Bottom, margin.Top);
+        });
+
+        Assert.Equal("", map.Save());
+
+        var changed = before.Split('\n').Zip(map.Script.Split('\n')).Where(pair => pair.First != pair.Second).ToList();
+        var line = Assert.Single(changed);
+        Assert.Equal(Left(line.First) + 256f, Left(line.Second));
+
+        static float Left(string call) =>
+            float.Parse(Regex.Match(call, @"SetCameraBounds\(\s*(-?[\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_moved_start_location_is_defined_where_it_is_now(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var before = map.Script;
+        map.Units(units =>
+        {
+            var start = units.First(unit => unit.TypeId == "sloc".FromRawcode());
+            start.Position = new Vector3(640f, -704f, start.Position.Z);
+        });
+
+        Assert.Equal("", map.Save());
+
+        Assert.Matches(map.Lua ? @"(?m)^DefineStartLocation\(\d+, 640\.0, -704\.0\)" : @"call DefineStartLocation\( \d+, 640\.0, -704\.0 \)", map.Script);
+        Assert.Equal(before.Split('\n').Length, map.Script.Split('\n').Length);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_new_item_table_gets_its_function(string path)
+    {
+        using var map = EditedMap.Of(path);
+        map.Info(info => info.RandomItemTables!.Add(new RandomItemTable
+        {
+            Index = 40,
+            Name = "Loot",
+            ItemSets = { new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 60 } } } },
+        }));
+
+        Assert.Equal("", map.Save());
+
+        var script = map.Script;
+        Assert.Equal(1, Count(script, "function ItemTable000040_DropItems"));
+        Assert.Contains(map.Lua ? "RandomDistAddItem(FourCC(\"ratf\"), 60)" : "call RandomDistAddItem( 'ratf', 60 )", script);
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_new_random_group_gets_its_array_and_is_made_before_the_units(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var place = 0;
+        map.Info(info =>
+        {
+            place = info.RandomUnitTables!.Count;
+            info.RandomUnitTables!.Add(new RandomUnitTable
+            {
+                Index = 77,
+                Name = "Creeps",
+                Types = { WidgetType.Unit },
+                UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
+            });
+        });
+
+        Assert.Equal("", map.Save());
+
+        var script = map.Script;
+        var array = $"gg_rg_{place:D3}";
+        Assert.Matches(map.Lua ? $@"(?m)^{array} = __jarray\(0\)" : $@"(?m)^\s*integer array {array}$", script);
+        Assert.Contains($"{array}[0] = " + (map.Lua ? "FourCC(\"hfoo\")" : "'hfoo'"), script);
+        var call = map.Lua ? "InitRandomGroups()" : "call InitRandomGroups(";
+        Assert.InRange(
+            script.LastIndexOf(call, StringComparison.Ordinal),
+            1,
+            script.LastIndexOf(map.Lua ? "CreateAllUnits()" : "call CreateAllUnits(", StringComparison.Ordinal));
+    }
+
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_destructable_that_drops_items_is_made_by_the_script_when_marked(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var name = "";
+        map.Doodads(doodads =>
+        {
+            var tree = doodads.First(each => each.State == DoodadState.Normal);
+            tree.State = DoodadState.NonSolidInvisible;
+            tree.ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 100 } } });
+            name = TriggerNames.Destructable(tree.TypeId.ToRawcode(), tree.CreationNumber);
+        });
+
+        Assert.Equal("", map.Save());
+
+        var script = map.Script;
+        Assert.Matches(map.Lua ? $"(?m)^{name} = nil" : $@"(?m)^\s*destructable\s+{name}\s*= null", script);
+        Assert.Matches($@"{name} = \w*Destructable\w*\(", script);
+        Assert.Matches($@"TriggerRegisterDeathEvent\(\s*t, {name}\s*\)", script);
+        var function = Regex.Match(script, @"(Doodad\d{6}_DropItems)\s*\)").Groups[1].Value;
+        Assert.Single(Regex.Matches(script, $@"(?m)^function {function}\b"));
+        Assert.Equal(1, Count(script, map.Lua ? "\nCreateAllDestructables()" : "call CreateAllDestructables("));
+    }
+
+    [InstallFact]
+    public void A_part_changed_by_hand_is_left_while_the_others_are_written()
+    {
+        using var map = EditedMap.Of(CandyWar);
+        var (unused, _) = RegionNames(map.Script);
+        map.Rewrite(script => Regex.Replace(script, $@"set {unused} = Rect\( [^)]*\)", $"set {unused} = Rect( 0.0, 0.0, 32.0, 32.0 )"));
+        Assert.Contains($"set {unused} = Rect( 0.0, 0.0, 32.0, 32.0 )", map.Script);
+        map.Regions(regions => regions[0].Left -= 64f);
+        map.Cameras(cameras => cameras[0].TargetPosition = new Vector2(123f, -456f));
+
+        var note = map.Save();
+
+        Assert.Equal(Texts.Get("script.partCut", ("part", Texts.Get("script.part.regions"))), note);
+        Assert.Contains($"set {unused} = Rect( 0.0, 0.0, 32.0, 32.0 )", map.Script);
+        Assert.Contains("123.0, -456.0, 0.0", map.Script);
+    }
+
+    private static int Count(string script, string text) => Regex.Matches(script, Regex.Escape(text)).Count;
+
+    // A region of the map's that nothing but CreateRegions uses, and one a trigger uses.
+    private static (string Unused, string Used) RegionNames(string script)
+    {
+        var names = Regex.Matches(script, @"(?m)^\s*(?:set )?(gg_rct_\w+) = Rect").Select(match => match.Groups[1].Value).ToList();
+        int Uses(string name) => Regex.Matches(script, name + @"\b").Count;
+        var weather = Regex.Matches(script, @"AddWeatherEffect\(\s*(gg_rct_\w+)").Select(match => match.Groups[1].Value).ToHashSet();
+        return (names.First(name => Uses(name) == 2 && !weather.Contains(name)), names.First(name => Uses(name) > 2 && !weather.Contains(name)));
+    }
+}

@@ -1,0 +1,112 @@
+using System.Numerics;
+using MoonwellEditor.Files;
+using War3Net.Build.Common;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+
+namespace MoonwellEditor.MapScript.Tests;
+
+/// <summary>
+/// A Lua map World Editor saved with nothing but a start location, and what can be placed on it first. It needs no install.
+/// </summary>
+internal static class SmallMap
+{
+    private static readonly IMapStore Store = MapStore.Open(Fixtures.PathOf("we-heavy-archive/ObjectEditorTest.w3x"));
+
+    /// <summary>
+    /// Its own script. It starts with <c>InitGlobals</c>: with no variables, no triggers and nothing placed that has a
+    /// variable, World Editor writes no line before that.
+    /// </summary>
+    public static string Script { get; } = ScriptFile.TextOf(Store.Read("war3map.lua")!)!;
+
+    /// <summary>One of its files.</summary>
+    public static byte[] File(string name) => Store.Read(name)!;
+
+    /// <summary>One of its files with the first thing in it.</summary>
+    public static byte[] First(string name) => name switch
+    {
+        MapRegions.FileName => Regions(regions => regions.Add(NewRegion("Region 000"))),
+        MapCameras.FileName => With(name, reader => reader.ReadMapCameras(), (writer, cameras) => writer.Write(cameras), cameras =>
+            cameras.Cameras.Add(new Camera { Name = "Camera 000", TargetDistance = 1650f, AngleOfAttack = 304f, FieldOfView = 70f, FarClippingPlane = 5000f })),
+        MapUnits.FileName => Units(units => units.Add(NewUnit("hpea", 0))),
+        _ => With(name, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads =>
+            doodads.Doodads.Add(NewDestructable("LTlt", 0, "ratf"))),
+    };
+
+    /// <summary>Its regions, changed.</summary>
+    public static byte[] Regions(Action<List<Region>> change) => With(
+        MapRegions.FileName, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions => change(regions.Regions));
+
+    /// <summary>Its units and items, changed.</summary>
+    public static byte[] Units(Action<List<UnitData>> change) => With(
+        MapUnits.FileName, reader => reader.ReadMapUnits(), (writer, units) => writer.Write(units), units => change(units.Units));
+
+    /// <summary>A region round the middle of the map.</summary>
+    public static Region NewRegion(string name) =>
+        new() { Name = name, Left = -256f, Bottom = -128f, Right = 256f, Top = 128f, AmbientSound = "" };
+
+    /// <summary>A unit, or an item, with everything as its type has it.</summary>
+    public static UnitData NewUnit(string type, int number, float x = 0, float y = 0, bool item = false) => new()
+    {
+        TypeId = type.FromRawcode(),
+        SkinId = type.FromRawcode(),
+        CreationNumber = number,
+        Position = new Vector3(x, y, 0),
+        Scale = Vector3.One,
+        HP = -1,
+        MP = -1,
+        TargetAcquisition = -1,
+        HeroLevel = item ? 0 : 1,
+        MapItemTableId = -1,
+        CustomPlayerColorId = -1,
+        WaygateDestinationRegionId = -1,
+        RandomData = new RandomUnitAny { Level = 1 },
+    };
+
+    /// <summary>A destructable; one that drops an item is marked as the script's to make.</summary>
+    public static DoodadData NewDestructable(string type, int number, string? drops = null)
+    {
+        var destructable = new DoodadData
+        {
+            TypeId = type.FromRawcode(),
+            SkinId = type.FromRawcode(),
+            CreationNumber = number,
+            Scale = Vector3.One,
+            Life = 100,
+            State = drops == null ? DoodadState.Normal : DoodadState.NonSolidInvisible,
+            MapItemTableId = -1,
+        };
+        if (drops != null)
+        {
+            destructable.ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = drops.FromRawcode(), Chance = 100 } } });
+        }
+
+        return destructable;
+    }
+
+    /// <summary>A script after a save that changes one of the map's files.</summary>
+    public static PlacedChange Save(string script, string file, byte[] before, byte[] after, TriggerUse? triggers = null)
+    {
+        ScriptSources Files(byte[] bytes) => new(name => name == file ? bytes : Store.Read(name), (_, _) => null, _ => false);
+
+        return PlacedScript.Write(
+            script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);
+    }
+
+    /// <summary>What triggers use that name these placed things and nothing else.</summary>
+    public static TriggerUse Use(params string[] names) => new(names.ToHashSet(StringComparer.Ordinal), names.ToHashSet(StringComparer.Ordinal));
+
+    private static byte[] With<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
+    {
+        using var reader = new BinaryReader(new MemoryStream(File(file)));
+        var value = read(reader);
+        change(value);
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        write(writer, value);
+        writer.Flush();
+        return bytes.ToArray();
+    }
+}

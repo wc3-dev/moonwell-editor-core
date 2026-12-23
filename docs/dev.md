@@ -12,9 +12,10 @@ file is the list of what a module may use.
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
-| Map script | What the map's script and its terrain both go by: ground heights, the names of placed things | War3Net |
+| Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
+| Map triggers | Ties the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Map script, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -88,7 +89,8 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file is another one on disk.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings; terrain and triggers come after them, as the map's script is made from the files before it.
+   matters: objects, then strings, then terrain, and the script last, as it is made from the files before it. It is still
+   written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
 3. Leave out each file that equals the one on disk. No file is ever deleted.
 4. Back up: the replaced files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map.
@@ -135,6 +137,29 @@ and `Ramps` say what covers a tile and which corners take whose texture, `DayLig
 water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
 
 Nothing edits the terrain yet. `TerrainPart` reads its files when they are first asked for, and does not hold them.
+
+## The map's script
+
+World Editor makes what is placed on a map in its script, so a save that changed the placed things writes those parts of the
+script again. That includes the units' own values that the script has, such as a team colour. A part of the map that puts one of
+`PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
+
+`PlacedPart.All` lists the parts: random groups, item tables, units and items, destructables, regions, cameras, camera bounds,
+start locations, and the tileset's light and sounds. Each says which files it is made from, writes itself, and finds itself in a
+script.
+
+- **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
+  changed by hand stays as it is, and the save says so.
+- The rest of the script stays byte for byte.
+- A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
+  it is.
+- `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
+  writes no banners, so a function that is not in the list counts as the map's own.
+- A unit or an item has a variable only when a trigger names it, and a destructable is in the script only then or when it drops
+  items.
+
+`InstallScriptsTests` writes every part of the install's 273 maps and compares it with what World Editor wrote for them.
+`TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
 
 ## The bridge package
 

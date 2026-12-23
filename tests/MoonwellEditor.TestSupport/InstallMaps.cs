@@ -28,10 +28,17 @@ public static class InstallMaps
 
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "install-maps");
 
+    private static readonly Lazy<IReadOnlyList<string>> AllMaps = new(() =>
+        [.. new[] { ".w3x", ".w3m" }.SelectMany(extension => TestGame.Files.List("Maps/", extension, GraphicsMode.Sd))]);
+
+    /// <summary>Every map of the install, by its path in the game's storage: some hundreds.</summary>
+    public static IReadOnlyList<string> All => AllMaps.Value;
+
     /// <summary>The path of a file that holds a map of the install.</summary>
     public static string PathOf(string map)
     {
-        var target = Path.Combine(Folder, Path.GetFileName(map));
+        // Two folders of the storage may have a map of one name.
+        var target = Path.Combine(Folder, map.Replace('/', '_'));
         if (!File.Exists(target))
         {
             var bytes = TestGame.Files.File(map, GraphicsMode.Sd)
