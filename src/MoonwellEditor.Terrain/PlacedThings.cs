@@ -192,10 +192,17 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             item ? _itemShadow.Value : look == null ? null : ShadowOf(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: item || look?.Text("uani") is not { Length: > 0 } words || words == "_"
-                ? ""
-                : words.Replace(',', ' ').Trim().ToLowerInvariant(),
+            Animation: item ? "" : AnimationOf(type, look),
             Under: item || look == null ? null : UnderOf(look));
+    }
+
+    // The words of the animation a unit stands in: its type's own, and "alternate" for one that can root, as the ancients do in
+    // the ground, where they stand rooted at first (seen in 3.0.1).
+    private string AnimationOf(TypeLook? type, TypeLook? look)
+    {
+        var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
+        var roots = type?.Text("uabi")?.Split(',').Any(ability => objects.BaseOf(ObjectKind.Ability, ability.Trim()) is "Aro1" or "Aro2") == true;
+        return roots ? $"{words} alternate".TrimStart() : words;
     }
 
     // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of

@@ -516,6 +516,20 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(["", "upgrade first", "upgrade second"], made.Things().Select(thing => thing.Animation));
     }
 
+    // Seen in 3.0.1: a Tree of Ages and an Ancient of War placed in World Editor stand in the ground, not on their legs.
+    [InstallFact]
+    public void An_ancient_stands_rooted_as_long_as_its_type_can_root()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("eaom"), Unit("etoa"), Unit("etrp"), Unit("eate"));
+
+        Assert.Equal(["alternate", "upgrade first alternate", "alternate", ""], made.Things().Select(thing => thing.Animation));
+
+        made.Objects.Set(ObjectKind.Unit, "eaom", "uabi", 0, "Aeat");
+
+        Assert.Equal("", made.Things()[0].Animation);
+    }
+
     // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.
     [InstallTheory]
     [InlineData("hhou", GraphicsMode.Sd, @"ReplaceableTextures\Splats\HumanUberSplat.blp", 110f)]
