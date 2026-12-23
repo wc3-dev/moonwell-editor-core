@@ -88,6 +88,9 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 - `terrain.things`: every placed thing with its model, scale and tint, from the map's objects as they are now. So it depends on
   the versions of two parts, `terrain` and `objects`.
 
+A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
+`scene.mode` says which that is. The things and the files that are asked for next go by that one.
+
 Textures and models come from `/assets/file`: the map's own file first, then the game's in the mode.
 
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`

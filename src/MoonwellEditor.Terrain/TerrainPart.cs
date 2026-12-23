@@ -41,14 +41,18 @@ public sealed class TerrainPart : IMapPart
     {
     }
 
-    /// <summary>The scene in a graphics mode, its <see cref="Scene.Ground"/> still 0, and the bytes of its ground.</summary>
-    internal (Scene Scene, byte[] Ground) Scene(IGameFiles game, GraphicsMode mode) =>
-        Terrain.Scene.Of(_files.Value, game, mode);
+    /// <summary>
+    /// The scene as the map is shown in the graphics mode chosen (<see cref="MapModes"/>), its <see cref="Scene.Ground"/> still 0,
+    /// and the bytes of its ground.
+    /// </summary>
+    internal (Scene Scene, byte[] Ground) Scene(IGameFiles game, GraphicsMode chosen) =>
+        Terrain.Scene.Of(_files.Value, game, MapModes.Shown(_files.Value.Info, chosen));
 
-    /// <summary>The placed things as they look in a graphics mode.</summary>
-    internal IReadOnlyList<PlacedThing> Things(IGameFiles game, GraphicsMode mode)
+    /// <summary>The placed things as they look where the map is shown in the graphics mode chosen.</summary>
+    internal IReadOnlyList<PlacedThing> Things(IGameFiles game, GraphicsMode chosen)
     {
         var files = _files.Value;
+        var mode = MapModes.Shown(files.Info, chosen);
         var grid = files.Terrain is { } terrain ? TerrainGrid.From(terrain, Water.Level(terrain, game)) : null;
         return new PlacedThings(_map.Part<ObjectsPart>(), game, mode).Of(files.Doodads, files.Units, grid);
     }
