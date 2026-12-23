@@ -150,6 +150,9 @@ A placed thing, a region or a camera keeps its number as long as the map is open
 A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
 others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
 
+`ThingEdits`, `Properties`, `MarkEdits`, `WholeGround`, `MapSize`, `MapTables`, `Minimap`, `Strokes` and `TerrainClip` are what the
+tools do, each a few functions on a `TerrainEdit`. What was copied stays when another map is opened: `TerrainSubject` has it.
+
 The page does not read the map again after an edit. The scene has a number, and `terrain.changes` gives everything that changed
 since that number, as it is now: the bytes of a part of the ground, the cliffs and the pathing there, the things that look
 another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a

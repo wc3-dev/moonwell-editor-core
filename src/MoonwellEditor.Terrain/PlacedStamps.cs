@@ -10,9 +10,14 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 internal sealed class PlacedStamps(TypeLooks looks)
 {
-    /// <summary>A doodad's or destructable's picture where it stands; null when it has none in the map's pathing.</summary>
-    public PathingStamp? Of(DoodadData thing)
+    /// <summary>A thing's picture where it stands; null when it has none in the map's pathing.</summary>
+    public PathingStamp? Of(WidgetData? thing)
     {
+        if (thing is not DoodadData)
+        {
+            return null;
+        }
+
         var id = thing.TypeId.ToRawcode();
         var destructable = looks.Find(ObjectKind.Destructable, id);
         var bridge = destructable?.Text("bwal") == "1";

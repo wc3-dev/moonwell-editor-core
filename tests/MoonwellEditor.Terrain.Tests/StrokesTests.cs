@@ -211,6 +211,53 @@ public sealed class StrokesTests(ITestOutputHelper output)
         Assert.Equal((null, null, 0), (drawn.Follow().Ground, drawn.Follow().Cliffs, drawn.Follow().Things.Count));
     }
 
+    // While a button is held a part of a stroke comes every 100 ms, and the page draws what came of it.
+    [InstallFact]
+    public void The_largest_map_is_painted_on_in_time()
+    {
+        const int Size = 481;
+        var terrain = Grids.Flat(Size, Size);
+        terrain.TerrainTypes.AddRange([TerrainType.L_Dirt, TerrainType.L_Grass]);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
+        for (var i = 0; i < terrain.TerrainTiles.Count; i++)
+        {
+            terrain.TerrainTiles[i].CliffLevel = 2 + (i / Size / 16 % 2);
+        }
+
+        using var made = new MadeMap();
+        made.Put(terrain);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = (Size - 1) * 4,
+            Height = (Size - 1) * 4,
+            Cells = [.. Enumerable.Repeat((PathingType)PathingRules.NotFloatable, (Size - 1) * (Size - 1) * 16)],
+        });
+        made.Put([.. Enumerable.Range(0, 5000).Select(at => new DoodadData
+        {
+            TypeId = "LTlt".FromRawcode(),
+            Position = new System.Numerics.Vector3((at % 70 * 800) + 400, (at / 70 * 800) + 400, 0),
+            Scale = System.Numerics.Vector3.One,
+            State = DoodadState.Normal,
+        })]);
+        var number = made.Terrain.Scene(GraphicsMode.De).Scene.Number;
+        made.Terrain.Things(GraphicsMode.De);
+        foreach (var tool in new[] { GroundTool.Raise, GroundTool.Paint, GroundTool.CliffUp })
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            const int Parts = 10;
+            for (var part = 0; part < Parts; part++)
+            {
+                var at = new MapPoint(20000 + (part * 256), 20000);
+                made.Terrain.Strokes.Go(new StrokeArgs((int)tool + 1, tool, [at], new Brush(BrushShape.Circle, 8, 16), tool == GroundTool.Paint ? "Lgrs" : null));
+                made.Map.State();
+                number = made.Terrain.Since(number, GraphicsMode.De).Changes.Number;
+            }
+
+            output.WriteLine($"{tool}: {clock.ElapsedMilliseconds / Parts} ms a part");
+            Assert.InRange(clock.ElapsedMilliseconds / Parts, 0, 2000);
+        }
+    }
+
     [InstallFact]
     public void A_page_that_is_too_far_behind_is_given_the_whole()
     {

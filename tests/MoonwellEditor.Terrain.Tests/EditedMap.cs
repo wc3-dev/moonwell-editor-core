@@ -77,6 +77,26 @@ internal sealed class EditedMap : IDisposable
     /// <inheritdoc cref="Stroke(GroundTool, Brush, string?, MapPoint[])"/>
     public void Stroke(GroundTool tool, Brush brush, params MapPoint[] points) => Stroke(tool, brush, null, points);
 
+    /// <summary>Makes an edit.</summary>
+    public void Do(Action<TerrainEdit> make) => Terrain.Do(make);
+
+    /// <summary>Makes an edit that gives something back.</summary>
+    public T Do<T>(Func<TerrainEdit, T> make) => Terrain.Do(make);
+
+    /// <summary>Places a thing and gives its number.</summary>
+    public int Place(ThingKind kind, string type, float x, float y, int owner = 0) =>
+        Do(edit => ThingEdits.Place(edit, new PlaceArgs(kind, type, owner, [new PlaceSpot(x, y, Variation: 0)])))[0];
+
+    /// <summary>Where a thing's file has it.</summary>
+    public (float X, float Y) PlaceOf(int number)
+    {
+        var place = State.Things.Find(number)!.Position;
+        return (MathF.Round(place.X, 2), MathF.Round(place.Y, 2));
+    }
+
+    /// <summary>Which way a thing faces, in degrees.</summary>
+    public float FacingOf(int number) => MathF.Round(Terrain.Properties(number).Facing);
+
     /// <summary>The number of the next stroke.</summary>
     public long NextStroke { get; private set; } = 1;
 

@@ -28,6 +28,7 @@ internal sealed class TerrainEdit
 
     private readonly TerrainState _state;
     private readonly TerrainGrid? _before;
+    private readonly HashSet<(int Column, int Row)> _tiles = [];
     private TerrainStep _step;
 
     private TerrainEdit(TerrainState state)
@@ -36,6 +37,11 @@ internal sealed class TerrainEdit
         _before = state.Grid;
         _step = new TerrainStep(state.Ground?.Columns ?? 1);
     }
+
+    /// <summary>
+    /// Set by an edit that changes the ground in a way that leaves all the pathing as it is, though it could seem not to.
+    /// </summary>
+    public bool KeepsPathing { get; set; }
 
     /// <summary>The terrain, with what the edit has changed so far.</summary>
     public TerrainState State => _state;
@@ -60,6 +66,9 @@ internal sealed class TerrainEdit
 
         return edit._step.Empty ? null : edit._step;
     }
+
+    /// <summary>Has the pathing of some tiles worked out again, by their columns and rows, besides those that changes need.</summary>
+    public void Repath(IEnumerable<(int Column, int Row)> tiles) => _tiles.UnionWith(tiles);
 
     /// <summary>
     /// Puts another ground in the place of the map's. A ground's corners are numbered by its size, so this comes before they are
@@ -90,6 +99,13 @@ internal sealed class TerrainEdit
 
         _state.HeightsChanged();
         return swap.After;
+    }
+
+    /// <summary>How high the ground is at a point, as the edit has it now.</summary>
+    public float GroundAt(float x, float y)
+    {
+        _state.NeedGround();
+        return _state.Grid!.GroundAt(x, y);
     }
 
     /// <summary>The place of a tile in the map's list, which it joins at the end when it is not there.</summary>
@@ -126,6 +142,10 @@ internal sealed class TerrainEdit
             terrain.FormatVersion = MapEnvironmentFormatVersion.v12;
         }
     }
+
+    /// <summary>A thing, to look at: change a copy, and put that in its place.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>.</exception>
+    public WidgetData Thing(int number) => _state.Need(number);
 
     /// <summary>Puts a new thing on the map and gives its number.</summary>
     public int Add(WidgetData thing)
@@ -206,8 +226,8 @@ internal sealed class TerrainEdit
             _state.CliffsChanged();
         }
 
-        // On a ground of another size things have been moved already.
-        if (_step.Corners.Count > 0 && (_before?.Columns, _before?.Rows) == (_state.Ground?.Columns, _state.Ground?.Rows))
+        // On a ground of another size the tool that made it has seen to the things.
+        if (_step.Corners.Count > 0 && SameSize)
         {
             Rise();
         }
@@ -258,6 +278,30 @@ internal sealed class TerrainEdit
         }
     }
 
+    private bool SameSize => (_before?.Columns, _before?.Rows) == (_state.Ground?.Columns, _state.Ground?.Rows);
+
+    // The corners the pathing goes by that are other ones than before.
+    private IEnumerable<int> Walked()
+    {
+        if (KeepsPathing || !SameSize || _state.Ground is not { Terrain: var after })
+        {
+            return [];
+        }
+
+        var before = _step.Ground?.Before.Terrain ?? after;
+        var (unbuildable, wasUnbuildable) = (_state.Unbuildable(after), _state.Unbuildable(before));
+        var changed = _step.Ground == null ? _step.Corners.Keys : Enumerable.Range(0, after.TerrainTiles.Count);
+        return changed.Where(index =>
+        {
+            var was = _step.Corners.TryGetValue(index, out var swap) ? swap.Before : before.TerrainTiles[index];
+            return WalkOf(was, wasUnbuildable) != WalkOf(after.TerrainTiles[index], unbuildable);
+        });
+
+        static (float, int, bool, bool, float, bool, bool, bool) WalkOf(TerrainTile corner, IReadOnlyList<bool> unbuildable) => (
+            corner.Height, corner.CliffLevel, corner.IsRamp, corner.IsWater, corner.WaterHeight, corner.IsBlighted, corner.IsBoundary,
+            corner.Texture < unbuildable.Count && unbuildable[corner.Texture]);
+    }
+
     // Works the pathing out again round the corners changed, and under the doodads and bridges changed, where they were and where
     // they are. The other cells stay as they are, whoever made them so (mdlsvensson, 2026-11-07).
     private void Repath()
@@ -267,17 +311,18 @@ internal sealed class TerrainEdit
             return;
         }
 
-        var tiles = new HashSet<(int Column, int Row)>();
+        var tiles = _tiles;
         var reach = _step.ChangesCliffs ? CliffReach : 1;
-        foreach (var index in _step.Corners.Keys)
+        foreach (var index in Walked())
         {
             Around(tiles, index % ground.Columns, index / ground.Columns, reach);
         }
 
         var stamps = new PlacedStamps(_state.LooksIn(GraphicsMode.Sd));
-        foreach (var thing in _step.Things.Values.SelectMany(swap => new[] { swap.Before, swap.After }).OfType<DoodadData>())
+        foreach (var swap in _step.Things.Values)
         {
-            if (stamps.Of(thing) is { } stamp)
+            var (was, now) = (stamps.Of(swap.Before), stamps.Of(swap.After));
+            foreach (var stamp in was == now ? [] : new[] { was, now }.OfType<PathingStamp>())
             {
                 var (column, row) = ground.TileAt(stamp.X, stamp.Y);
                 Around(tiles, column, row, stamps.ReachOf(stamp));

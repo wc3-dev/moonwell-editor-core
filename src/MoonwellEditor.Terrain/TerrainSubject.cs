@@ -1,4 +1,5 @@
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
 
@@ -14,6 +15,9 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     private readonly Dictionary<int, byte[]> _grounds = [];
     private int _last;
 
+    // What was copied stays when another map is opened, to be put down there.
+    private TerrainClip? _clip;
+
     /// <inheritdoc/>
     public override IReadOnlyList<Command> Commands =>
     [
@@ -22,6 +26,40 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of<ChangesArgs, TerrainChanges>("changes", args => ChangesSince(args.Since, args.Mode)),
         Command.Of<ViewArgs, Palette>("palette", args => Terrain.Palette(args.Mode)),
         Command.Do<StrokeArgs>("stroke", args => Terrain.Strokes.Go(args)),
+        Command.Of("players", () => Terrain.Players()),
+        Command.Of<PlaceTypeArgs, PlaceType>("placeType", args => Terrain.PlaceType(args)),
+        Command.Of<PlaceArgs, IReadOnlyList<int>>("place", args => Terrain.Do(edit => ThingEdits.Place(edit, args))),
+        Command.Do<MoveArgs>("move", args => Terrain.Do(edit => ThingEdits.Move(edit, args.Things))),
+        Command.Do<TurnArgs>("turn", args => Terrain.Do(edit => ThingEdits.Turn(edit, args))),
+        Command.Do<ArrangeArgs>("arrange", args => Terrain.Do(edit => ThingEdits.Arrange(edit, args))),
+        Command.Do<ResizeArgs>("resize", args => Terrain.Do(edit => ThingEdits.Resize(edit, args))),
+        Command.Do<LiftArgs>("lift", args => Terrain.Do(edit => ThingEdits.Lift(edit, args))),
+        Command.Do<SettleArgs>("settle", args => Terrain.Do(edit => ThingEdits.Settle(edit, args))),
+        Command.Do<OwnArgs>("own", args => Terrain.Do(edit => ThingEdits.Own(edit, args))),
+        Command.Do<ThingsArgs>("remove", args => Terrain.Do(edit => ThingEdits.Remove(edit, args))),
+        Command.Of<ReplaceThingsArgs, int>("replaceThings", args => Terrain.Do(edit => ThingEdits.Replace(edit, args))),
+        Command.Of<ThingArgs, ThingProperties>("properties", args => Terrain.Properties(args.Number)),
+        Command.Do<SetPropertiesArgs>("setProperties", args => Terrain.Do(edit => Properties.Set(edit, args))),
+        Command.Of<SetRegionArgs, int>("setRegion", args => Terrain.Do(edit => MarkEdits.Set(edit, args))),
+        Command.Of<SetCameraArgs, int>("setCamera", args => Terrain.Do(edit => MarkEdits.Set(edit, args))),
+        Command.Do<MarksArgs>("removeMarks", args => Terrain.Do(edit => MarkEdits.Remove(edit, args))),
+        Command.Of("weathers", () => Terrain.State.Types.Weathers()),
+        Command.Of("sounds", () => Terrain.Sounds()),
+        Command.Do<CopyThingsArgs>("copy", args => _clip = TerrainClip.Of(Terrain.State, args)),
+        Command.OfNullable<ViewArgs, ClipView>("clip", args => _clip is { } clip ? Terrain.Clip(clip, args.Mode) : null),
+        Command.Do<ArrangeClipArgs>("arrangeClip", args => _clip = Copied.Arranged(args.How)),
+        Command.Of<PasteArgs, IReadOnlyList<int>>("paste", args => Terrain.Do(edit => Copied.Paste(edit, args))),
+        Command.Of<ViewArgs, TilesetView>("tileset", args => Terrain.TilesetOf(args.Mode)),
+        Command.Of<TilesetArgs, TilesetPlan>("convertedTileset", args => WholeGround.Converted(Terrain.State, args.Tileset)),
+        Command.Do<TilesetPlan>("setTileset", args => Terrain.Do(edit => WholeGround.SetTileset(edit, args))),
+        Command.Of<ReplaceTilesArgs, int>("replaceTiles", args => Terrain.Do(edit => WholeGround.Replace(edit, args))),
+        Command.Of<MoveCliffsArgs, int>("moveCliffs", args => Terrain.Do(edit => WholeGround.MoveCliffs(edit, args))),
+        Command.Of<ResetHeightsArgs, int>("resetHeights", args => Terrain.Do(edit => WholeGround.ResetHeights(edit, args))),
+        Command.Of<AreaArgs, int>("resetVariations", args => Terrain.Do(edit => WholeGround.ResetVariations(edit, args))),
+        Command.Do<SetBoundsArgs>("setBounds", args => Terrain.Do(edit => MapSize.Set(edit, args))),
+        Command.Of("tables", () => MapTables.Of(Terrain.State.Info)),
+        Command.Do<MapTables>("setTables", args => Terrain.Do(edit => MapTables.Set(edit, args))),
+        Command.Do<SetMinimapArgs>("setMinimap", args => Terrain.Do(edit => Minimap.Set(edit, args))),
     ];
 
     /// <inheritdoc/>
@@ -38,6 +76,9 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     public override IReadOnlyList<Type> Rules => [typeof(GroundRules), typeof(PathingRules), typeof(ThingRules), typeof(ToolRules)];
 
     private TerrainPart Terrain => map.Need().Part<TerrainPart>();
+
+    private TerrainClip Copied =>
+        _clip ?? throw new RefusedException(TerrainError.NothingCopied, Texts.Get("terrain.nothingCopied"));
 
     private TerrainChanges ChangesSince(int number, GraphicsMode mode)
     {

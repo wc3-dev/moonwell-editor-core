@@ -7,7 +7,9 @@ namespace MoonwellEditor.Terrain;
 /// What has changed of the terrain since the page last asked, all of it as it is now: what it need not draw again is left out.
 /// </summary>
 /// <param name="Number">The number of the last change, for the page to ask with the next time.</param>
-/// <param name="Scene">The whole scene, when the ground is another one: of another size, tileset or list of tiles.</param>
+/// <param name="Scene">
+/// The whole scene, when the ground is another one (of another size, tileset or list of tiles) or this is the first time.
+/// </param>
 /// <param name="Ground">The bytes of the corners changed and the tiles round them (<see cref="GroundRules"/>).</param>
 /// <param name="Cliffs">The cliff and ramp models there, when they may be others.</param>
 /// <param name="Pathing">The pathing there.</param>
@@ -41,7 +43,8 @@ public sealed record TerrainChanges(
         TerrainState state, IReadOnlyList<TerrainStep>? steps, Scene? scene, GraphicsMode mode, int number)
     {
         var placed = new PlacedThings(state.LooksIn(mode), state.Grid, state.Ground?.Cells);
-        if (steps == null)
+        // On another ground everything may stand and look another way.
+        if (steps == null || scene != null)
         {
             return new TerrainChanges(
                 number, scene, null, null, null, true, [.. state.Things.All.Select(each => placed.Of(each.Key, each.Value))], [],
@@ -49,7 +52,7 @@ public sealed record TerrainChanges(
         }
 
         var changed = steps.SelectMany(step => step.Things.Keys).ToHashSet();
-        var area = scene != null ? null : AreaOf(state, steps, mode);
+        var area = AreaOf(state, steps, mode);
         if (state.Ground is { } ground && Footing(steps) is { } footing)
         {
             foreach (var (each, thing) in state.Things.All)
@@ -65,7 +68,7 @@ public sealed record TerrainChanges(
         var things = changed.Order().Select(each => (Number: each, Thing: state.Things.Find(each))).ToList();
         return new TerrainChanges(
             number,
-            scene,
+            null,
             area is { } corners ? Terrain.Scene.GroundOf(state, mode, corners) : null,
             area is { } round && steps.Any(step => step.ChangesCliffs) ? CliffPatch.Of(state.CliffsIn(mode).Pieces, round) : null,
             PathingPatch.Of(state, steps),
@@ -141,7 +144,7 @@ public sealed record PathingPatch(int Left, int Bottom, int Columns, int Rows, b
     internal static PathingPatch? Of(TerrainState state, IReadOnlyList<TerrainStep> steps)
     {
         var changed = steps.SelectMany(step => step.Cells.Keys).ToList();
-        if (changed.Count == 0 || state.Ground is not { Cells: { } cells } ground || steps.Any(step => step.Ground != null))
+        if (changed.Count == 0 || state.Ground is not { Cells: { } cells } ground)
         {
             return null;
         }

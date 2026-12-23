@@ -28,11 +28,17 @@ public sealed record CliffKind(string Id, string Name, string Texture, string Gr
 /// <param name="Cliffs">The map's cliff types, in its order: a tool names one by its place here, from 0.</param>
 public sealed record Palette(IReadOnlyList<GroundTile> Tiles, IReadOnlyList<CliffKind> Cliffs);
 
-/// <summary>The tiles and cliff types the game has, from its tables.</summary>
-internal sealed class GroundTypes(IGameFiles game)
+/// <summary>A weather a region can have.</summary>
+/// <param name="Id">Its id, <c>RAhr</c>.</param>
+/// <param name="Name">Its name, from World Editor's strings.</param>
+public sealed record WeatherKind(string Id, string Name);
+
+/// <summary>The tiles, cliff types and weathers the game has, from its tables.</summary>
+internal sealed class GameTypes(IGameFiles game)
 {
     private readonly Lazy<Dictionary<string, MetaRow>> _tiles = new(() => Rows(game, "TerrainArt/Terrain.slk"));
     private readonly Lazy<Dictionary<string, MetaRow>> _cliffs = new(() => Rows(game, "TerrainArt/CliffTypes.slk"));
+    private readonly Lazy<Dictionary<string, MetaRow>> _weathers = new(() => Rows(game, "TerrainArt/Weather.slk"));
     private readonly Lazy<Dictionary<string, string>> _strings =
         new(() => GameText.Strings(game.File(@"UI\WorldEditStrings.txt", GraphicsMode.Sd)));
 
@@ -60,6 +66,29 @@ internal sealed class GroundTypes(IGameFiles game)
     /// <summary>What a column says of a cliff type; empty for nothing.</summary>
     public string OfCliff(string id, string column) => _cliffs.Value.GetValueOrDefault(id)?.Columns.GetValueOrDefault(column) ?? "";
 
+    /// <summary>The number of a weather in a region file; an empty id is none.</summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.NoType"/>: there is none, or War3Net could not read a file with it again.
+    /// </exception>
+    public WeatherType Weather(string id)
+    {
+        var weather = (WeatherType)Chances.IdOf(id);
+        return id.Length == 0 || Enum.IsDefined(weather)
+            ? weather
+            : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noType", ("id", id)));
+    }
+
+    /// <summary>
+    /// The weathers a region can have, by name: all but the few that War3Net does not read (the rains without a sound,
+    /// <c>RAls</c>).
+    /// </summary>
+    public IReadOnlyList<WeatherKind> Weathers() =>
+    [
+        .. _weathers.Value.Where(row => Enum.IsDefined((WeatherType)Chances.IdOf(row.Key)))
+            .Select(row => new WeatherKind(row.Key, _strings.Value.GetValueOrDefault(row.Value.Columns.GetValueOrDefault("name", ""), row.Key)))
+            .OrderBy(weather => weather.Name, StringComparer.OrdinalIgnoreCase),
+    ];
+
     /// <summary>Every tile of the game, with a graphics mode's textures.</summary>
     public IReadOnlyList<GroundTile> Tiles(MapEnvironment terrain, GraphicsMode mode)
     {
@@ -81,15 +110,14 @@ internal sealed class GroundTypes(IGameFiles game)
 
     private GroundTile Tile(string id, GraphicsMode mode, bool listed)
     {
-        var stem = OfTile(id, "dir") + "\\" + OfTile(id, "file");
-        return new GroundTile(
-            id, OfTile(id, "comment") is { Length: > 0 } name ? name : id, TerrainTextures.HdOrClassic(game, stem, mode), listed);
+        var texture = TerrainTextures.HdOrClassic(game, OfTile(id, "dir") + "\\" + OfTile(id, "file"), mode);
+        return new GroundTile(id, OfTile(id, "comment") is { Length: > 0 } name ? name : id, texture, listed);
     }
 
     private CliffKind CliffOf(string id) => new(
         id,
         _strings.Value.GetValueOrDefault(OfCliff(id, "name"), id),
-        OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile") + ".blp",
+        _cliffs.Value.ContainsKey(id) ? OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile") + ".blp" : "",
         OfCliff(id, "groundTile"));
 
     // The tables have rows with no id of a type too.

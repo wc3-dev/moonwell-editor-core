@@ -64,6 +64,9 @@ public static class GroundTools
         corner.CliffVariation = raw >> 4;
     }
 
+    /// <summary>A corner's ground variation.</summary>
+    public static int VariationOf(TerrainTile corner) => Cliffs.Raw(corner) & 0x1F;
+
     /// <summary>
     /// The corners a brush covers at a point of the map, each with its weight: 1 in the middle, falling toward 0 at the
     /// outline.

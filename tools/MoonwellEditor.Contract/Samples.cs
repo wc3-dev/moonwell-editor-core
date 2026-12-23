@@ -99,6 +99,33 @@ public static class Samples
             await LookAtTheMap(page);
             await page.Load("/terrain/pathing", "");
         }),
+        ["edit-the-terrain"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await page.Ask("terrain.palette", new { mode = "de" });
+            await page.Ask("terrain.players");
+            var brush = new { shape = "circle", size = 2, strength = 64 };
+            var raise = new { stroke = 1, tool = "raise", points = new[] { new { x = 0, y = 0 } }, brush };
+            await page.Ask("terrain.stroke", raise);
+            await page.Ask("terrain.changes", new { since = 0, mode = "de" });
+            await page.Ask("terrain.stroke", raise);
+            await page.Ask("terrain.changes", new { since = 1, mode = "de" });
+            await page.Ask("terrain.stroke", new { stroke = 2, tool = "cliffUp", points = new[] { new { x = 256, y = 0 } }, brush });
+            await page.Ask("terrain.changes", new { since = 2, mode = "de" });
+            await page.Ask("map.undo");
+            await page.Ask("terrain.changes", new { since = 3, mode = "de" });
+            await page.Ask("terrain.place", new
+            {
+                kind = "startLocation", typeId = "sloc", owner = 0, spots = new[] { new { x = 128, y = 128 } },
+            });
+            await page.Ask("terrain.changes", new { since = 4, mode = "de" });
+            await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });
+            await page.Ask("terrain.changes", new { since = 5, mode = "de" });
+            await page.Ask("terrain.properties", new { number = 999 });
+            await page.Ask("map.save");
+        }),
     };
 
     private static object Life(string value) =>

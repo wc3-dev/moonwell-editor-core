@@ -41,7 +41,7 @@ internal sealed class TerrainState
         _objects = objects;
         _objectsVersion = objectsVersion;
         _readOnly = readOnly;
-        Types = new GroundTypes(game);
+        Types = new GameTypes(game);
         Info = files.Info;
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
         Regions = new Numbered<Region>(files.Regions?.Regions ?? []);
@@ -60,8 +60,8 @@ internal sealed class TerrainState
                 : null;
     }
 
-    /// <summary>The tiles and cliff types the game has.</summary>
-    public GroundTypes Types { get; }
+    /// <summary>The tiles, cliff types and weathers the game has.</summary>
+    public GameTypes Types { get; }
 
     /// <summary>The ground; null for a map without a terrain file.</summary>
     public Ground? Ground { get; private set; }
@@ -160,6 +160,23 @@ internal sealed class TerrainState
         return looks;
     }
 
+    /// <summary>A placed thing.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>.</exception>
+    public WidgetData Need(int thing) => Things.Find(thing)
+        ?? throw new RefusedException(TerrainError.NoThing, Texts.Get("terrain.noThing", ("number", thing)));
+
+    /// <summary>What placing things goes by.</summary>
+    public ThingTypes Placing => new(LooksIn(GraphicsMode.Sd));
+
+    /// <summary>The number of a player's start location; null without one.</summary>
+    public int? StartOf(int player) => Things.All
+        .Where(each => each.Value.IsStart() && ((UnitData)each.Value).OwnerId == player).Select(each => (int?)each.Key).FirstOrDefault();
+
+    /// <summary>The creation number the next new thing gets, which is its own in its file.</summary>
+    /// <param name="doodad">Whether it is a doodad or destructable, else a unit, an item or a start location.</param>
+    public int NextCreation(bool doodad) => Things.All.Values
+        .Where(thing => thing is DoodadData == doodad).Select(thing => thing.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
+
     /// <summary>What works out where units can walk, fly and build on the ground as it is now.</summary>
     /// <param name="stamps">The pathing pictures on it, as many as matter.</param>
     public Pathing PathingWith(IReadOnlyList<PathingStamp> stamps)
@@ -168,8 +185,12 @@ internal sealed class TerrainState
         var cliffs = _cliffs.Count > 0 ? _cliffs.Values.First() : CliffsIn(GraphicsMode.Sd);
         var terrain = NeedGround().Terrain;
         return new Pathing(
-            terrain, Info?.CameraBoundsComplements, Grid!, cliffs.Tiles, WaterLevel, Pathing.Unbuildable(terrain, _game), stamps);
+            terrain, Info?.CameraBoundsComplements, Grid!, cliffs.Tiles, WaterLevel, Unbuildable(terrain), stamps);
     }
+
+    /// <summary>Whether nothing can be built on each of a terrain's tiles, in the order of its list.</summary>
+    public IReadOnlyList<bool> Unbuildable(MapEnvironment terrain) =>
+        [.. terrain.TerrainTypes.Select(type => Types.OfTile(GameTypes.IdOf(type), "buildable") == "0")];
 
     /// <summary>Puts another ground in the place of the map's.</summary>
     public void SetGround(Ground ground)

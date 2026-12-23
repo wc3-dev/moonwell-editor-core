@@ -9,6 +9,15 @@ internal static class WidgetExtensions
 {
     private static readonly int StartLocation = ThingRules.StartLocation.FromRawcode();
 
+    /// <summary>The kind of object the types of such things are.</summary>
+    public static ObjectKind ObjectKind(this ThingKind kind) => kind switch
+    {
+        ThingKind.Item => Moonwell.GameData.Kind.Item,
+        ThingKind.Destructable => Moonwell.GameData.Kind.Destructable,
+        ThingKind.Doodad => Moonwell.GameData.Kind.Doodad,
+        _ => Moonwell.GameData.Kind.Unit,
+    };
+
     /// <summary>Whether it is a player's start location.</summary>
     public static bool IsStart(this WidgetData thing) => thing is UnitData && thing.TypeId == StartLocation;
 

@@ -3,7 +3,9 @@ using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using War3Net.Build.Audio;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Terrain;
 
@@ -120,6 +122,40 @@ public sealed class TerrainPart : IMapPart
     {
         var placed = new PlacedThings(State.LooksIn(Shown(chosen)), State.Grid, State.Ground?.Cells);
         return [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
+    }
+
+    /// <summary>What the page needs of a type to place it.</summary>
+    internal PlaceType PlaceType(PlaceTypeArgs args) => Terrain.PlaceType.Of(State, Shown(args.Mode), args);
+
+    /// <summary>The players a unit can belong to.</summary>
+    internal IReadOnlyList<PlacePlayer> Players() => PlacePlayer.Of(State, _map.Strings.Shown);
+
+    /// <summary>The properties of a placed thing.</summary>
+    internal ThingProperties Properties(int number) => Terrain.Properties.Of(State, number, State.Need(number));
+
+    /// <summary>What the map's tileset is made of, where the map is shown in the graphics mode chosen.</summary>
+    internal TilesetView TilesetOf(GraphicsMode chosen) => WholeGround.TilesetOf(State, Shown(chosen));
+
+    /// <summary>What was copied, as it would look on this map in the graphics mode chosen.</summary>
+    internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State.LooksIn(Shown(chosen)));
+
+    /// <summary>The names of the map's sounds, one of which a region can play; none when their file cannot be read.</summary>
+    internal IReadOnlyList<string> Sounds()
+    {
+        try
+        {
+            if (_map.Store.Read(MapSounds.FileName) is { } bytes)
+            {
+                using var reader = new BinaryReader(new MemoryStream(bytes));
+                return [.. reader.ReadMapSounds().Sounds.Select(sound => sound.Name)];
+            }
+        }
+        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or IOException)
+        {
+            // They belong to another part of the editor, which says so.
+        }
+
+        return [];
     }
 
     /// <summary>What has changed since one of the changes, by its number.</summary>
