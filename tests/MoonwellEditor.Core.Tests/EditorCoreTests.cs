@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using MoonwellEditor.Files.Game;
 
@@ -161,6 +162,9 @@ public sealed class EditorCoreTests
         Assert.Equal("\x89PNG"u8.ToArray()[^3..], icon.Bytes[1..4]);
         Assert.NotEqual(icon.Bytes, (await page.Core.File("/assets/icon", query + "&mode=sd"))!.Bytes);
         Assert.Null(await page.Core.File("/assets/icon", "?path=no%5Csuch.blp"));
+        var texture = await page.Core.File("/assets/file", query);
+        Assert.Contains(Encoding.ASCII.GetString(texture!.Bytes, 0, 3), new[] { "BLP", "DDS" }); // as the game keeps it
+        Assert.Null(await page.Core.File("/assets/file", "?path=no%5Csuch.blp"));
 
         // The map's own file of that name, once the map with it is open.
         var other = await page.Core.File("/assets/icon", "?path=" + Uri.EscapeDataString("ReplaceableTextures\\CommandButtons\\BTNFootman.blp"));
@@ -170,6 +174,42 @@ public sealed class EditorCoreTests
         await page.Ask("map.open", new { path = files.Map });
         var own = await page.Core.File("/assets/icon", query);
         Assert.NotEqual(icon.Bytes, own?.Bytes);
+    }
+
+    [Fact]
+    public async Task A_scene_comes_with_its_ground_and_the_things_on_it()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        Assert.Equal("noMap", await page.Refused("terrain.scene", new { mode = "sd" }));
+        Assert.Null(await page.Core.File("/terrain/pathing", ""));
+        await page.Ask("map.open", new { path = files.Map });
+
+        var scene = await page.Ask("terrain.scene", new { mode = "sd" });
+        var things = await page.Ask("terrain.things", new { mode = "sd" });
+
+        Assert.Equal((17, 13), (scene.GetProperty("columns").GetInt32(), scene.GetProperty("rows").GetInt32()));
+        Assert.Equal(0, scene.GetProperty("problems").GetArrayLength());
+        Assert.Equal("sd", Text(scene, "mode"));
+        Assert.Contains(things.EnumerateArray(), thing => Text(thing, "kind") == "startLocation");
+        var ground = await Ground(scene);
+        Assert.Equal(17, BitConverter.ToInt32(ground!.Bytes));
+        Assert.Equal(64 * 48 + 8, (await page.Core.File("/terrain/pathing", ""))!.Bytes.Length);
+
+        // The grounds of the last few scenes are kept, and each scene has a number of its own.
+        var second = await page.Ask("terrain.scene", new { mode = "de" });
+        Assert.NotNull(await Ground(scene));
+        for (var i = 0; i < 3; i++)
+        {
+            await page.Ask("terrain.scene", new { mode = "de" });
+        }
+
+        Assert.Null(await Ground(scene));
+        Assert.NotEqual(scene.GetProperty("ground").GetInt32(), second.GetProperty("ground").GetInt32());
+
+        Task<Bridge.PageFile?> Ground(JsonElement of) =>
+            page.Core.File("/terrain/ground", "?number=" + of.GetProperty("ground").GetInt32());
     }
 
     [InstallFact]
@@ -195,7 +235,7 @@ public sealed class EditorCoreTests
         using var page = new Page();
         var subjects = page.Core.Subjects;
 
-        Assert.Equal(["gameData", "assets", "map", "objects"], subjects.Select(subject => subject.Name));
+        Assert.Equal(["gameData", "assets", "map", "objects", "terrain"], subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
             .SelectMany(type => Enum.GetNames(type))

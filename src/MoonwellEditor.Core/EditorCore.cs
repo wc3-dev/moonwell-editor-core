@@ -3,6 +3,7 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using MoonwellEditor.Terrain;
 using GameData = MoonwellEditor.Files.Game.GameData;
 
 namespace MoonwellEditor.Core;
@@ -35,6 +36,7 @@ public sealed class EditorCore : IDisposable
             new AssetsSubject(_assets),
             _map,
             new ObjectsSubject(_map),
+            new TerrainSubject(_map, _assets),
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -87,5 +89,6 @@ public sealed class EditorCore : IDisposable
         : LoadedGame.FromInstall(folder, _host.CacheFolder);
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
-    private IReadOnlyList<IMapPart> PartsOf(OpenMap map) => [new ObjectsPart(map, _game.Need()), map.Strings];
+    private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
+        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map)];
 }

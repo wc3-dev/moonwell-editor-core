@@ -6,7 +6,7 @@ namespace MoonwellEditor.Contract;
 
 /// <summary>
 /// Real conversations between a page and the core, which the page's tests answer from. They are recorded with the small
-/// export of the game's data and a map World Editor saved, both in <c>tests/fixtures</c>.
+/// export of the game's data and small maps, all in <c>tests/fixtures</c>.
 /// </summary>
 public static class Samples
 {
@@ -43,6 +43,17 @@ public static class Samples
                 await page.Ask("objects.tree", new { kind = "unit" });
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
             }
+        }),
+        ["look-at-a-map"] = await Conversation(root, "small-terrain", async page =>
+        {
+            await page.Ask("gameData.state");
+            await page.Ask("map.current");
+            await page.Ask("map.startup");
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await page.Ask("terrain.scene", new { mode = "de" });
+            await page.Load("/terrain/ground", "?number=1");
+            await page.Ask("terrain.things", new { mode = "de" });
+            await page.Load("/terrain/pathing", "");
         }),
     };
 
@@ -97,6 +108,19 @@ public static class Samples
             var answer = JsonNode.Parse(await reply.Task)!.AsObject();
             answer.Remove("id");
             Hear(answer.ToJsonString());
+        }
+
+        // A file the page loads by address, its bytes in base 64.
+        public async Task Load(string file, string query)
+        {
+            var found = await core.File(file, query) ?? throw new InvalidOperationException($"There is no {file}{query}.");
+            Hear(new JsonObject
+            {
+                ["file"] = file,
+                ["query"] = query,
+                ["type"] = found.Type,
+                ["bytes"] = Convert.ToBase64String(found.Bytes),
+            }.ToJsonString());
         }
 
         /// <summary>One line for each message, in the order they came, with nothing of this computer in them.</summary>

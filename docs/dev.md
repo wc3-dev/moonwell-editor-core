@@ -11,6 +11,9 @@ file is the list of what a module may use.
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
+| Map script | What the map's script and its terrain both go by: ground heights, the names of placed things | War3Net |
+| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
+| Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
 | Core | Lists the subjects. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -20,8 +23,8 @@ browser.
 
 ## A subject
 
-What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), the game's data
-(`gameData`), pictures (`assets`). Each is one class that derives from `Subject` in its own module, and lists
+What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), the
+game's data (`gameData`), pictures and models (`assets`). Each is one class that derives from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<SetArgs, ObjectView>("set", ...)` is `objects.set` on the wire;
 - **events**, what it tells the page on its own;
@@ -74,6 +77,25 @@ something else uses the entry too.
 
 Comments that name a person and a date, such as "(mdlsvensson, 2026-10-29)", are decisions: ask before going against one.
 
+## The map as it is drawn
+
+The page draws the map from three answers, in one of the game's graphics modes: `sd` (Classic), `hd` (Reforged) or `de`
+(Definitive Edition).
+
+- `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
+- `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out. It is asked for by the number the
+  scene has; the last few are kept.
+- `terrain.things`: every placed thing with its model, scale and tint, from the map's objects as they are now. So it depends on
+  the versions of two parts, `terrain` and `objects`.
+
+Textures and models come from `/assets/file`: the map's own file first, then the game's in the mode.
+
+How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
+and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it, `Water` how the
+water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
+
+Nothing edits the terrain yet. `TerrainPart` reads its files when they are first asked for, and does not hold them.
+
 ## The bridge package
 
 `contract/` is committed, and the page links to it, so working on the page needs no .NET:
@@ -92,6 +114,7 @@ Arguments are read strictly: a missing one, one of another type, or a `null` whe
 One project per module, under `tests/`, plus `MoonwellEditor.TestSupport` with what they share.
 
 - `[InstallFact]` marks a test that reads the installed game. It is reported as skipped where there is none.
+- `Grids` makes small terrains, `InstallMaps` opens Blizzard's own maps, and `TestGame.Files` has the game's files.
 - `TempMap` copies a map from `tests/fixtures`, so a test can change it. The `we-*` maps were saved by World Editor itself. Each
   folder's `SOURCE.md` says where it came from.
 - `TestGame.Export` is a small export of the game's data with a few objects of each kind, for tests that run anywhere.

@@ -102,5 +102,11 @@
   "save.changedOnDisk": "The map's files in {folder} changed on disk since they were opened or last saved, so nothing was saved. Reload the map to see the changes; edits that were not saved are then lost.",
   "save.fileNotSaved": "{name} was not saved{before}: {error}",
   "save.savedBefore": " ({names} saved before it)",
-  "save.unavailable": "The map file is gone or locked: {error}"
+  "save.unavailable": "The map file is gone or locked: {error}",
+  "terrain.none": "The map has no terrain file (war3map.w3e), so its ground is not drawn.",
+  "terrain.randomBuilding": "Random Building",
+  "terrain.randomItem": "Random Item",
+  "terrain.randomUnit": "Random Unit",
+  "terrain.startLocation": "Player {player}'s start location",
+  "terrain.unreadable": "{name} could not be read: {reason}"
 }

@@ -165,11 +165,12 @@ public sealed partial class ObjectsPart : IMapPart
     /// too: it says why it cannot be edited.
     /// </summary>
     /// <exception cref="RefusedException"><see cref="ObjectsError.NoObject"/>.</exception>
-    public ObjectView Object(ObjectKind kind, string id)
-    {
-        var (found, standard) = Locate(kind, id);
-        return ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found));
-    }
+    public ObjectView Object(ObjectKind kind, string id) => Find(kind, id) ?? throw NoObject(kind, id);
+
+    /// <summary>An object as <see cref="Object"/> gives it; null when the kind has no such object.</summary>
+    public ObjectView? Find(ObjectKind kind, string id) => Seek(kind, id) is var (found, standard)
+        ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
+        : null;
 
     /// <summary>A kind's main or skin file as edited; null when there is none.</summary>
     internal ObjectFile? FileOf(ObjectKind kind, bool skin) => _kinds[kind].File(skin);
@@ -181,16 +182,21 @@ public sealed partial class ObjectsPart : IMapPart
 
     // The map's records of an object and its standard object: a custom object's base, which is null when the game has no
     // object of that id. Refused when the kind has no such object.
-    private (MapObject? Found, StandardObject? Standard) Locate(ObjectKind kind, string id)
+    private (MapObject? Found, StandardObject? Standard) Locate(ObjectKind kind, string id) =>
+        Seek(kind, id) ?? throw NoObject(kind, id);
+
+    private (MapObject? Found, StandardObject? Standard)? Seek(ObjectKind kind, string id)
     {
         var data = _game.Kind(kind);
         var found = _kinds[kind].Find(id);
         var standard = data.Object(found is { Custom: true } ? found.BaseId : id);
         return standard != null || found is { Custom: true }
             ? (found, standard == null ? null : data.ByOwnId(standard, id))
-            : throw new RefusedException(
-                ObjectsError.NoObject, Texts.Get("error.noObject", ("kind", Kinds.Key(kind)), ("id", id)));
+            : null;
     }
+
+    private static RefusedException NoObject(ObjectKind kind, string id) =>
+        new(ObjectsError.NoObject, Texts.Get("error.noObject", ("kind", Kinds.Key(kind)), ("id", id)));
 
     // Reads one object file; null when the map has none. A file War3Net read but cannot write back exactly is still
     // returned, to show; one it cannot read gives null.
