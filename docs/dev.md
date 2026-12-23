@@ -14,7 +14,7 @@ file is the list of what a module may use.
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
-| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
+| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
@@ -139,7 +139,31 @@ How the game does it was read from its files and seen in the game (3.0.1), and t
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it, `Water` how the
 water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
 
-Nothing edits the terrain yet. `TerrainPart` reads its files when they are first asked for, and does not hold them.
+## The terrain as it is edited
+
+`TerrainPart` reads its files when they are first asked for and holds them from the first edit on. `TerrainState` is the terrain
+as it is now, with what the game makes of it (heights, cliffs, textures), worked out when asked for and kept until the terrain
+changes.
+
+Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
+the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
+pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
+players start. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+
+A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
+
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
+others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
+
+`ThingEdits`, `Properties`, `MarkEdits`, `WholeGround`, `MapSize`, `MapTables`, `Minimap`, `Strokes` and `TerrainClip` are what the
+tools do, each a few functions on a `TerrainEdit`. What was copied stays when another map is opened: `TerrainSubject` has it.
+
+The page does not read the map again after an edit. The scene has a number, and `terrain.changes` gives everything that changed
+since that number, as it is now: the bytes of a part of the ground, the cliffs and the pathing there, the things that look
+another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a
+page, and checks that it ends up with what a new page would read.
+
+What the page sends bit by bit, as a brush's stroke, is one edit: `OpenMap.Do` joins those with the same key.
 
 ## The map's script
 

@@ -18,8 +18,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     {
         var map = MadeMap.OfInstall(name);
         var terrain = map.Part<TerrainPart>();
-        var (scene, _) = terrain.Scene(TestGame.Files, GraphicsMode.Sd);
-        var made = terrain.Things(TestGame.Files, GraphicsMode.Sd).Select(thing => thing.Ref)
+        var (scene, _) = terrain.Scene(GraphicsMode.Sd);
+        var made = terrain.Things(GraphicsMode.Sd).Select(thing => thing.Ref)
             .Concat(scene.Regions.Select(region => region.Ref))
             .Concat(scene.Cameras.Select(camera => camera.Ref))
             .ToHashSet();
@@ -43,7 +43,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         var map = MadeMap.OfInstall(name);
         foreach (var mode in new[] { GraphicsMode.Sd, GraphicsMode.Hd })
         {
-            var things = map.Part<TerrainPart>().Things(TestGame.Files, mode);
+            var things = map.Part<TerrainPart>().Things(mode);
 
             // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not, though
             // some are only in another mode's files (its spiderwebs in Definitive Edition's).
@@ -542,7 +542,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         }
 
         made.Put(terrain);
-        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 8, Height = 8, Cells = [.. Enumerable.Repeat(cell, 64)] });
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 4, Height = 4, Cells = [.. Enumerable.Repeat(cell, 16)] });
         made.Put(Unit(type));
 
         var thing = Assert.Single(made.Things());
@@ -682,7 +682,11 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     private static partial Regex Names();
 
     // The things without the install's files.
-    private static IReadOnlyList<PlacedThing> Plain(MadeMap made) => made.Terrain.Things(new NoGameFiles(), GraphicsMode.Sd);
+    private static IReadOnlyList<PlacedThing> Plain(MadeMap made)
+    {
+        made.GameFiles = new NoGameFiles();
+        return made.Things();
+    }
 
     private static string Text(MadeMap made, ObjectKind kind, string id, string field) =>
         made.Objects.Object(kind, id).Fields.First(each => each.Id == field).Value;

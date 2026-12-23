@@ -1,0 +1,326 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+
+namespace MoonwellEditor.Terrain.Tests;
+
+public sealed class ThingEditsTests
+{
+    [InstallFact]
+    public void Things_are_moved_turned_and_removed_together_each_as_one_edit()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var count = map.State.Things.All.Count;
+        var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
+
+        var numbers = map.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Unit, "hfoo", 1, [new PlaceSpot(x, y, 0), new PlaceSpot(x + 128, y, 90)])));
+
+        Assert.Equal([count + 1, count + 2], numbers);
+        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(numbers[0], x + 10, y + 20), new ThingSpot(numbers[1], x + 138, y + 20)]));
+        Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
+        map.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
+        Assert.Equal((x + 74, y - 44), map.PlaceOf(numbers[0]));
+        Assert.Equal((x + 74, y + 84), map.PlaceOf(numbers[1]));
+        Assert.Equal([90f, 180f], numbers.Select(map.FacingOf));
+        map.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.MirrorY)));
+        Assert.Equal((x + 74, y + 84), map.PlaceOf(numbers[0]));
+        Assert.Equal([270f, 180f], numbers.Select(map.FacingOf));
+        map.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, 90, true)));
+        Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
+        Assert.Equal([0f, 270f], numbers.Select(map.FacingOf));
+        map.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -45, false)));
+        Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
+        Assert.Equal([315f, 225f], numbers.Select(map.FacingOf));
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs(numbers, 2)));
+        drawn.Follow();
+        drawn.AssertWhole();
+        map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs(numbers)));
+        Assert.Equal(count, map.State.Things.All.Count);
+        Assert.Equal(numbers, drawn.Follow().Gone);
+        drawn.AssertWhole();
+
+        Assert.True(map.Map.Undo());
+        Assert.Equal([2, 2], numbers.Select(number => map.Terrain.Properties(number).Owner));
+        for (var step = 0; step < 7; step++)
+        {
+            Assert.True(map.Map.Undo());
+        }
+
+        Assert.False(map.Map.State().CanUndo);
+        Assert.Equal(count, map.State.Things.All.Count);
+        Assert.False(map.Dirty);
+        drawn.Follow();
+        drawn.AssertWhole();
+    }
+
+    [InstallFact]
+    public void A_unit_placed_is_in_the_unit_file_after_a_save_and_an_edit_that_changes_nothing_is_none()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+
+        var number = map.Place(ThingKind.Unit, "hfoo", x, y);
+
+        var footman = map.Terrain.Things(GraphicsMode.Sd).Single(thing => thing.Number == number);
+        Assert.Equal(("hfoo", 0, x, y), (footman.TypeId, footman.Owner, footman.X, footman.Y));
+        Assert.StartsWith("gg_unit_hfoo_", footman.Ref);
+        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, x, y)]));
+        Assert.Equal(["war3mapUnits.doo"], map.Map.Save().Written);
+        var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units[^1];
+        Assert.Equal(("hfoo", x), (saved.TypeId.ToRawcode(), saved.Position.X));
+        Assert.True(map.Map.Undo());
+        Assert.False(map.Map.State().CanUndo);
+        Assert.Null(map.State.Things.Find(number));
+    }
+
+    [InstallFact]
+    public void Things_follow_the_ground_unless_their_height_is_fixed()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var (loose, lifted) = (map.Place(ThingKind.Destructable, "LTlt", x, y), map.Place(ThingKind.Destructable, "LTlt", x, y));
+        float Z(int number) => map.State.Things.Find(number)!.Position.Z;
+        var z = Z(loose);
+        map.Do(edit => ThingEdits.Lift(edit, new LiftArgs([lifted], 50)));
+        Assert.Equal((z + 50, true), (Z(lifted), map.Terrain.Properties(lifted).FixedHeight));
+
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 3, 128), new MapPoint(x, y));
+
+        Assert.True(Z(loose) > z + 60);
+        Assert.Equal(z + 50, Z(lifted));
+        Assert.True(map.Map.Undo());
+        Assert.Equal(z, Z(loose));
+        Assert.True(map.Map.Redo());
+        map.Do(edit => ThingEdits.Settle(edit, new SettleArgs([lifted, loose])));
+        Assert.False(map.Terrain.Properties(lifted).FixedHeight);
+        Assert.Equal(Z(loose), Z(lifted));
+    }
+
+    [InstallFact]
+    public void A_doodad_blocks_its_cells_until_it_is_moved_away()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var looks = map.State.LooksIn(GraphicsMode.Sd);
+        var type = map.State.Things.All.Values.OfType<DoodadData>().Select(doodad => doodad.TypeId.ToRawcode())
+            .First(id => looks.FootprintOf(looks.Find(ObjectKind.Doodad, id), "dptx") != null);
+        var (x, y) = map.OpenGround();
+        var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
+        var before = map.Cells[map.CellAt(x, y)];
+
+        var number = map.Place(ThingKind.Doodad, type, x, y);
+
+        Assert.Equal(PathingRules.NotWalkable, map.Cells[map.CellAt(x, y)] & PathingRules.NotWalkable);
+        Assert.NotNull(drawn.Follow().Pathing);
+        drawn.AssertWhole();
+        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, x + 1024, y)]));
+        Assert.Equal(before, map.Cells[map.CellAt(x, y)]);
+        map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([number])));
+        drawn.Follow();
+        drawn.AssertWhole();
+        while (map.Map.Undo())
+        {
+        }
+
+        Assert.Equal(before, map.Cells[map.CellAt(x, y)]);
+        Assert.False(map.Dirty);
+    }
+
+    // In Classic a building's and a destructable's shadow is drawn into the ground.
+    [InstallFact]
+    public void What_casts_a_shadow_on_the_ground_takes_it_along()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
+        var (x, y) = map.OpenGround();
+
+        var castle = map.Place(ThingKind.Unit, "hcas", x, y);
+
+        Assert.NotNull(drawn.Follow().Ground);
+        drawn.AssertWhole();
+        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(castle, x + 512, y + 256)]));
+        drawn.Follow();
+        drawn.AssertWhole();
+        var tree = map.State.Things.All.First(thing => thing.Value.TypeId.ToRawcode() == "LTlt" || thing.Value.TypeId.ToRawcode() == "ITtw").Key;
+        map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([castle, tree])));
+        drawn.Follow();
+        drawn.AssertWhole();
+    }
+
+    [InstallFact]
+    public void Types_are_replaced_and_swapped()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var numbers = new[] { "hfoo", "hrif", "hfoo" }.Select((id, at) => map.Place(ThingKind.Unit, id, x + (at * 64), y)).ToList();
+        IEnumerable<string> Types() => numbers.Select(number => map.Terrain.Properties(number).TypeId);
+        int Replace(string from, string to, bool swap, IReadOnlyList<int>? only = null) =>
+            map.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Unit, from, to, swap, false, only)));
+
+        Assert.Equal(3, Replace("hfoo", "hrif", swap: true));
+
+        Assert.Equal(["hrif", "hfoo", "hrif"], Types());
+        Assert.Equal(1, Replace("hrif", "hkni", swap: false, [numbers[0]]));
+        Assert.Equal(["hkni", "hfoo", "hrif"], Types());
+        Assert.Equal("hkni", map.Terrain.Properties(numbers[0]).Skin);
+        Assert.Equal(0, Replace("hpea", "hkni", swap: false));
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        Assert.Equal(["hfoo", "hrif", "hfoo"], Types());
+        Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Replace("hfoo", "zzzz", swap: false)).Code);
+    }
+
+    [InstallFact]
+    public void A_type_with_a_pathing_texture_keeps_to_the_grid_and_says_so()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        PlaceType TypeOf(ThingKind kind, string id) => map.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, kind, id, 3));
+
+        var farm = TypeOf(ThingKind.Unit, "hhou");
+        Assert.Equal((4, 4), (farm.CellsX, farm.CellsY));
+        Assert.Equal((0f, 0f, 0f, 3), (farm.Samples[0].X, farm.Samples[0].Y, farm.Samples[0].Z, Assert.Single(farm.Samples).Player));
+
+        Assert.Equal((x, y), map.PlaceOf(map.Place(ThingKind.Unit, "hhou", x + 20, y - 25)));
+
+        var footman = TypeOf(ThingKind.Unit, "hfoo");
+        Assert.Equal((0, "Footman"), (footman.CellsX, footman.Name));
+        var tree = TypeOf(ThingKind.Destructable, "LTlt");
+        Assert.True(tree.Samples.Count > 1);
+        Assert.True(tree.LeastScale > 0 && tree.MostScale >= tree.LeastScale);
+        Assert.Equal(tree.Samples.Count, tree.Samples.Select(sample => sample.Model).Distinct().Count());
+        Assert.Equal(ThingKind.Item, Assert.Single(TypeOf(ThingKind.Item, "ratf").Samples).Kind);
+        Assert.Equal(ThingKind.StartLocation, Assert.Single(TypeOf(ThingKind.StartLocation, "sloc").Samples).Kind);
+    }
+
+    [InstallFact]
+    public void Things_picked_by_chance_and_start_locations_are_placed()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        int Starts() => map.State.Things.All.Values.Count(thing => thing.IsStart());
+        var starts = Starts();
+        var unit = map.Place(ThingKind.Unit, ThingRules.RandomUnit, x, y, 24);
+        map.Do(edit => Properties.Set(
+            edit, new SetPropertiesArgs([unit], new ThingValues(Random: new RandomPick(PickFrom.Any, 3, 8, 0, 0, [])))));
+        var item = map.Place(ThingKind.Item, ThingRules.RandomItem, x + 64, y);
+        Assert.Equal((ThingKind.Item, "Random Item"), (map.Terrain.Properties(item).Kind, map.Terrain.Properties(item).Name));
+
+        var start = map.Place(ThingKind.StartLocation, ThingRules.StartLocation, x, y + 256, 1);
+
+        Assert.Equal(starts, Starts());
+        Assert.Equal((x, y + 256), map.PlaceOf(start));
+        Assert.Equal(3, map.Terrain.Properties(unit).Random!.Level);
+        map.Map.Save();
+        var info = map.Saved("war3map.w3i", reader => reader.ReadMapInfo());
+        Assert.Equal(new System.Numerics.Vector2(x, y + 256), info.Players.Single(player => player.Id == 1).StartPosition);
+        var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units;
+        Assert.Equal(3, Assert.IsType<RandomUnitAny>(saved.Single(each => each.TypeId.ToRawcode() == "uDNR").RandomData).Level);
+        Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => map.Place(ThingKind.Unit, "zzzz", x, y)).Code);
+
+        // One goes to no player who has one, and to no neutral one.
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 0)));
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 27)));
+        Assert.Equal(1, map.Terrain.Properties(start).Owner);
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 9)));
+        Assert.Equal(9, map.Terrain.Properties(start).Owner);
+    }
+
+    [InstallFact]
+    public void The_players_are_the_maps_and_the_neutral_ones()
+    {
+        var players = MadeMap.OfInstall(InstallMaps.WarChasers).Part<TerrainPart>().Players();
+
+        Assert.Equal([24, 27], players.TakeLast(2).Select(player => player.Number));
+        Assert.Equal(0, players[0].Number);
+        Assert.All(players, player => Assert.DoesNotContain("TRIGSTR", player.Name, StringComparison.Ordinal));
+        Assert.All(players, player => Assert.NotEqual("", player.Name));
+    }
+
+    [InstallFact]
+    public void A_units_properties_reach_its_file_and_an_undo_gives_back_the_old_ones()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var number = map.Place(ThingKind.Unit, "Hpal", x, y);
+        var before = map.Terrain.Properties(number);
+        Assert.Equal((-1, -1, 1, -1f, 12500), (before.Health, before.Mana, before.Level, before.Acquisition, before.Gold));
+
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(
+            Facing: 45, Health: 50, Mana: 10, Level: 5, Strength: 30, Color: 3, Acquisition: -2,
+            Items: [new HeldItem(1, "ratf"), new HeldItem(9, "ratf"), new HeldItem(2, "")], Abilities: [new HeldAbility("AHhb", false, 2)],
+            Drops: [new DropSet([new Chance("ratf", 100)]), new DropSet([])]))));
+
+        map.Map.Save();
+        var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units.Single(unit => unit.TypeId.ToRawcode() == "Hpal");
+        Assert.Equal((50, 10, 5, 30), (saved.HP, saved.MP, saved.HeroLevel, saved.HeroStrength));
+        Assert.Equal((3, -2f), (saved.CustomPlayerColorId, saved.TargetAcquisition));
+        Assert.Equal((1, "ratf"), (Assert.Single(saved.InventoryData).Slot, saved.InventoryData[0].ItemId.ToRawcode()));
+        Assert.Equal(("AHhb", 2), (saved.AbilityData[0].AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
+        Assert.Equal("ratf", Assert.Single(saved.ItemTableSets).Items[0].ItemId.ToRawcode());
+        Assert.Equal(MathF.PI / 4, saved.Rotation, 4);
+        Assert.True(map.Map.Undo());
+        var after = map.Terrain.Properties(number);
+        Assert.Equal((before.Health, before.Mana, before.Level, before.Facing), (after.Health, after.Mana, after.Level, after.Facing));
+        Assert.Empty(after.Items);
+        Assert.Empty(after.Drops);
+    }
+
+    [InstallFact]
+    public void A_doodads_properties_stay_within_what_it_can_have()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var tree = map.Place(ThingKind.Destructable, "LTlt", x, y);
+        void Set(ThingValues values) => map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([tree], values)));
+
+        Set(new ThingValues(ScaleX: 20, ScaleY: 0, Variation: 99, Life: 300, Health: 5, Z: 700));
+
+        var set = map.Terrain.Properties(tree);
+        Assert.Equal((ThingRules.MostScale, ThingRules.LeastScale, 1f), (set.ScaleX, set.ScaleY, set.ScaleZ));
+        Assert.Equal((set.Variations - 1, 255, 700f, true), (set.Variation, set.Life, set.Z, set.FixedHeight));
+        Set(new ThingValues(FixedHeight: false));
+        Assert.Equal((map.State.Grid!.GroundAt(x, y), false), (map.Terrain.Properties(tree).Z, map.Terrain.Properties(tree).FixedHeight));
+        Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Set(new ThingValues(Skin: "abc"))).Code);
+        Assert.Equal(TerrainError.NoThing, Assert.Throws<RefusedException>(() => map.Terrain.Properties(99999)).Code);
+    }
+
+    [InstallFact]
+    public void A_destructable_that_drops_items_is_the_scripts_to_make()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var tree = map.Place(ThingKind.Destructable, "LTlt", x, y);
+        DoodadState State() => ((DoodadData)map.State.Things.Find(tree)!).State;
+        void Set(ThingValues values) => map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([tree], values)));
+
+        Set(new ThingValues(Drops: [new DropSet([new Chance("ratf", 100)])]));
+        Assert.Equal((DoodadState)0, State());
+        Set(new ThingValues(DropTable: 0));
+        Assert.Equal((DoodadState)0, State());
+        Assert.Empty(map.Terrain.Properties(tree).Drops);
+        Set(new ThingValues(DropTable: -1));
+        Assert.Equal(DoodadState.Normal, State());
+    }
+
+    [InstallFact]
+    public void A_file_that_cannot_be_read_is_not_edited_and_the_others_are()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        made.Put(MapDoodads.FileName, [1, 2, 3]);
+        IReadOnlyList<int> Place(ThingKind kind, string type) => made.Terrain.Do(edit =>
+            ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(500, 500)])));
+
+        Assert.Equal(TerrainError.TerrainFile, Assert.Throws<RefusedException>(() => Place(ThingKind.Destructable, "LTlt")).Code);
+
+        Assert.Single(Place(ThingKind.Unit, "hfoo"));
+        Assert.Equal(["war3mapUnits.doo"], made.Map.Save().Written);
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(made.Folder, MapDoodads.FileName)));
+        Assert.Empty(made.Terrain.State.Things.All.Values.OfType<DoodadData>());
+        Assert.False(File.Exists(Path.Combine(made.Folder, "war3map.w3r")));
+    }
+}

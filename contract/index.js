@@ -46,3 +46,28 @@ export const pathingRules = Object.freeze({
   notBuildable: 8,
   notFloatable: 64,
 });
+
+export const thingRules = Object.freeze({
+  startLocation: "sloc",
+  randomUnit: "uDNR",
+  randomBuilding: "bDNR",
+  randomItem: "iDNR",
+  goldMine: "ngol",
+  leastScale: 0.1,
+  mostScale: 10,
+  grid: 64,
+  facing: 270,
+  itemSlots: 6,
+});
+
+export const toolRules = Object.freeze({
+  largestBrush: 8,
+  mostTiles: 64,
+  mostCliffTypes: 15,
+  leastSize: 32,
+  mostSize: 480,
+  sizeStep: 32,
+  leastPlayable: 16,
+  minimapSize: 256,
+  regionGrid: 32,
+});
