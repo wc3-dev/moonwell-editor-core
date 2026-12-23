@@ -88,12 +88,14 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         var prefix = destructable ? "b" : "d";
         // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
         var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
-        // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27).
-        var turned = look?.Number(prefix + "fxr", -1f) ?? -1f;
+        var texture = CellsOf(type, destructable ? "bptx" : "dptx");
+        // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27), but not one without a pathing texture
+        // (seen in 3.0.1 on seven destructables and a doodad).
+        var turned = texture == null ? -1f : look?.Number(prefix + "fxr", -1f) ?? -1f;
         var facing = turned >= 0 ? turned * MathF.PI / 180f : placed.Rotation;
 
         var (x, y) = (placed.Position.X, placed.Position.Y);
-        if (CellsOf(type, destructable ? "bptx" : "dptx") is { } cells)
+        if (texture is { } cells)
         {
             // The game turns the texture by quarters only, and what it cannot turn without a change with it.
             if (turned < 0 && !cells.Even)
@@ -194,7 +196,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             item ? _itemShadow.Value : look == null ? null : ShadowOf(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: item ? "" : AnimationOf(type, look),
+            Animation: item ? "" : AnimationOf(id, type, look),
             Under: item || look == null ? null : UnderOf(look));
     }
 
@@ -206,13 +208,16 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : placed.OwnerId;
     }
 
-    // The words of the animation a unit stands in: its type's own, and "alternate" for one that can root, as the ancients do in
-    // the ground, where they stand rooted at first (seen in 3.0.1).
-    private string AnimationOf(TypeLook? type, TypeLook? look)
+    // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
+    // ancients do in the ground, where they stand at first, and for one that is what an ability of its own turns another type
+    // into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all seen
+    // in 3.0.1).
+    private string AnimationOf(string id, TypeLook? type, TypeLook? look)
     {
         var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
-        var roots = type?.Text("uabi")?.Split(',').Any(ability => objects.BaseOf(ObjectKind.Ability, ability.Trim()) is "Aro1" or "Aro2") == true;
-        return roots ? $"{words} alternate".TrimStart() : words;
+        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(ability =>
+            objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2" || Look(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id) == true;
+        return turned ? $"{words} alternate".TrimStart() : words;
     }
 
     // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of

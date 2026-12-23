@@ -373,6 +373,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     [InlineData("ASv0", 100f, 90f)]
     [InlineData("AOgs", 20f, 0f)]
     [InlineData("LTs1", 20f, 225f)] // a ramp of a fixed facing keeps that
+    [InlineData("Volc", 270f, 270f)] // a fixed facing, 0, does not count without a pathing texture
+    [InlineData("OZfc", 90f, 90f)] // nor does a doodad's, 270
     public void A_doodad_whose_pathing_texture_cannot_turn_faces_the_nearest_quarter(string type, float placed, float expected)
     {
         using var made = new MadeMap();
@@ -574,6 +576,18 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Put(Unit("htow"), Unit("hkee"), Unit("hcas"));
 
         Assert.Equal(["", "upgrade first", "upgrade second"], made.Things().Select(thing => thing.Animation));
+    }
+
+    // Seen in 3.0.1: a burrowed crypt fiend is a mound and a gargoyle in stone form a statue, but a demon hunter in
+    // its demon's type a demon hunter.
+    [InstallFact]
+    public void A_unit_that_an_ability_of_its_own_turns_others_into_stands_in_its_other_form()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("ucry"), Unit("ucrm"), Unit("ugar"), Unit("ugrm"), Unit("Edmm"));
+
+        // The last has a word of its own, which no model knows.
+        Assert.Equal(["", "alternate", "", "alternate", "alternateex"], made.Things().Select(thing => thing.Animation));
     }
 
     // Seen in 3.0.1: a Tree of Ages and an Ancient of War placed in World Editor stand in the ground, not on their legs.
