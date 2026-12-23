@@ -108,6 +108,10 @@ public sealed class CliffTiles
 /// the five by five corners around the bottom left one, column by column from the left and each from below; a ramp's side
 /// that of the corner at its upper end, the left or lower of the two there. With none, the map's first.
 /// </para>
+/// <para>
+/// A cliff has its variation from the corner that names its type, and 0 with none (seen in the game, 3.0.1, 2026-12-23, on 7443
+/// of 7444 cliffs of 19 maps: what it had drawn on each was told from the pixels that show it).
+/// </para>
 /// </summary>
 public static class Cliffs
 {
@@ -152,26 +156,18 @@ public static class Cliffs
             ? Math.Clamp(type, 0, Math.Max(types.Count - 1, 0))
             : null;
 
-        // The type of the cliff on the tile at column, row.
-        int TypeOf(int column, int row)
+        // The type and the variation of the cliff on the tile at column, row: both of the corner that names its type.
+        (int Type, int Variation) LookOf(int column, int row)
         {
-            if ((Named(column, row) ?? Named(column + 1, row) ?? Named(column, row + 1) ?? Named(column + 1, row + 1)) is { } own)
+            foreach (var (x, y) in Asked(column, row, columns, rows))
             {
-                return own;
-            }
-
-            for (var x = Math.Max(column - TypeReach, 0); x <= Math.Min(column + TypeReach, columns - 1); x++)
-            {
-                for (var y = Math.Max(row - TypeReach, 0); y <= Math.Min(row + TypeReach, rows - 1); y++)
+                if (Named(x, y) is { } type)
                 {
-                    if (Named(x, y) is { } type)
-                    {
-                        return type;
-                    }
+                    return (type, CliffVariation(corners[(y * columns) + x]));
                 }
             }
 
-            return 0;
+            return (0, 0);
         }
 
         (string Cliff, string Ramp) Folders(int type) => types.Count > 0 ? types[type] : ("Cliffs", "CliffTrans");
@@ -245,7 +241,7 @@ public static class Cliffs
                     continue;
                 }
 
-                var cliffType = TypeOf(x, y);
+                var (cliffType, raw) = LookOf(x, y);
                 var cliffFolder = Folders(cliffType).Cliff;
                 typed[(y * columns) + x] = cliffType;
                 var lowest = Math.Min(Math.Min(Level(x, y), Level(x + 1, y)), Math.Min(Level(x, y + 1), Level(x + 1, y + 1)));
@@ -255,7 +251,7 @@ public static class Cliffs
                     (char)('A' + Level(x + 1, y) - lowest),
                     (char)('A' + Level(x, y) - lowest));
                 var highest = Variations(files, mode, cliffFolder, variations).GetValueOrDefault(letters);
-                var variation = CliffVariation(corners[(y * columns) + x]) % (highest + 1);
+                var variation = raw % (highest + 1);
                 pieces.Add(new CliffPiece(x, y, Path(cliffFolder, letters, variation), cliffType, (lowest - 2) * 128f));
             }
         }
@@ -277,6 +273,22 @@ public static class Cliffs
         }
 
         return (pieces, new CliffTiles(columns, rows, cliff, side, covered, blocked, ground, typed, [.. corners.Select(corner => corner.CliffLevel)]));
+    }
+
+    // The corners a cliff on a tile has its type from, the first that names one.
+    private static IEnumerable<(int X, int Y)> Asked(int column, int row, int columns, int rows)
+    {
+        yield return (column, row);
+        yield return (column + 1, row);
+        yield return (column, row + 1);
+        yield return (column + 1, row + 1);
+        for (var x = Math.Max(column - TypeReach, 0); x <= Math.Min(column + TypeReach, columns - 1); x++)
+        {
+            for (var y = Math.Max(row - TypeReach, 0); y <= Math.Min(row + TypeReach, rows - 1); y++)
+            {
+                yield return (x, y);
+            }
+        }
     }
 
     /// <summary>Each cliff type's texture, in the map's order: its <c>texDir</c> and <c>texFile</c>.</summary>

@@ -192,7 +192,7 @@ public sealed class CliffsTests(ITestOutputHelper output)
         var files = TestGame.Files;
 
         // BAAA has variations 0 and 1.
-        var terrain = Typed(5, 5, "");
+        var terrain = Typed(5, 5, "2,1=0");
         terrain.At(2, 2).CliffLevel = 3;
         terrain.At(2, 1).Variation = 0;
         terrain.At(2, 1).CliffVariation = variation << 1;
@@ -200,6 +200,24 @@ public sealed class CliffsTests(ITestOutputHelper output)
         var piece = Cliffs.Of(terrain, files, GraphicsMode.Sd).Pieces.Single(p => (p.Column, p.Row) == (2, 1));
 
         Assert.EndsWith($"BAAA{(even == 1 ? 0 : 1)}.mdx", piece.Model);
+    }
+
+    // A corner's bump as above: the shapes its four cliffs take, all corners of one variation but one that names a type.
+    [InstallTheory]
+    [InlineData(0, "6,4=2", 1, "ABAA0 BAAA1 AABA0 AAAB1")] // the right two have their type, and so their variation, from it
+    [InlineData(1, "6,4=2", 0, "ABAA0 BAAA0 AABA0 AAAB0")] // the first variation where none names a type
+    public void A_cliff_has_its_variation_from_the_corner_that_names_its_type(int all, string named, int its, string expected)
+    {
+        var terrain = Typed(9, 9, named);
+        terrain.At(4, 4).CliffLevel = 3;
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.Variation, corner.CliffVariation) = (0, (corner.CliffTexture == 15 ? all : its) << 1);
+        }
+
+        var pieces = Cliffs.Of(terrain, TestGame.Files, GraphicsMode.Sd).Pieces;
+
+        Assert.Equal(expected, string.Join(" ", pieces.OrderBy(piece => piece.Row).ThenBy(piece => piece.Column).Select(piece => piece.Model[^9..^4])));
     }
 
     [InstallFact]
