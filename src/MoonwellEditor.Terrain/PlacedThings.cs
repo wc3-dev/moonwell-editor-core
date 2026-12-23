@@ -185,7 +185,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             placed.Scale.Z * scale,
             look?.Model(item ? "ifil" : "umdl"),
             null,
-            item ? -1 : placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : placed.OwnerId,
+            item ? -1 : ColorOf(placed, look),
             item ? -1 : placed.OwnerId,
             TypeLook.TintOf(look, prefix + "clr", prefix + "clg", prefix + "clb"),
             placed.Variation,
@@ -194,6 +194,14 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Pitch: pitch,
             Animation: item ? "" : AnimationOf(type, look),
             Under: item || look == null ? null : UnderOf(look));
+    }
+
+    // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
+    // camp's (World Editor writes it into the script, seen in 3.0.1), else its owner.
+    private static int ColorOf(UnitData placed, TypeLook? look)
+    {
+        var own = (int)(look?.Number("utco", -1f) ?? -1f);
+        return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : placed.OwnerId;
     }
 
     // The words of the animation a unit stands in: its type's own, and "alternate" for one that can root, as the ancients do in

@@ -530,6 +530,26 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal("", made.Things()[0].Animation);
     }
 
+    // World Editor writes it into the map's script, whoever owns the unit (seen on all 743 such units of the game's own maps).
+    [InstallFact]
+    public void A_type_with_a_team_color_of_its_own_has_it_unless_the_unit_is_given_another()
+    {
+        using var made = new MadeMap();
+        var (tavern, camp, given, footman) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"));
+        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = 27;
+        given.CustomPlayerColorId = 5;
+        made.Put(tavern, camp, given, footman);
+
+        var things = made.Things();
+
+        Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
+        Assert.All(things, thing => Assert.Equal(27, thing.Owner));
+
+        made.Objects.Set(ObjectKind.Unit, "hfoo", "utco", 0, "3");
+
+        Assert.Equal(3, made.Things()[3].Player);
+    }
+
     // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.
     [InstallTheory]
     [InlineData("hhou", GraphicsMode.Sd, @"ReplaceableTextures\Splats\HumanUberSplat.blp", 110f)]
