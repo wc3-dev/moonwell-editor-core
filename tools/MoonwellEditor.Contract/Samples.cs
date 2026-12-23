@@ -22,12 +22,14 @@ public static class Samples
             await page.Ask("gameData.state");
             await page.Ask("map.current");
             await page.Ask("map.startup");
-            await page.Ask("map.open", new { path = MapPath });
+            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.open", new { path = MapPath, discard = false });
             await Look();
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "lots" });
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "500" });
             await Look();
-            await page.Ask("map.open", new { path = MapPath });
+            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.open", new { path = MapPath, discard = false });
             await page.Ask("map.undo");
             await Look();
             await page.Ask("map.undo");
