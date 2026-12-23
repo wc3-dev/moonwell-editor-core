@@ -4,11 +4,12 @@ using Moonwell.GameData;
 namespace MoonwellEditor.Files.Game;
 
 /// <summary>
-/// The icons the page shows (mdlsvensson, 2026-10-27): the open map's own files first (its imports), then the game's, from the
-/// Warcraft III install's storage, as PNG. The install is the one the game data is read from (<see cref="Use"/>).
+/// The icons, textures and models the page shows (mdlsvensson, 2026-10-27): the open map's own files first (its imports), then
+/// the game's, from the Warcraft III install's storage. Icons go to the page as PNG, the others as the bytes the files hold.
+/// The install is the one the game data is read from (<see cref="Use"/>).
 /// </summary>
 /// <param name="map">Gives the open map; it may be called on any thread.</param>
-public sealed class GameAssets(Func<IMapStore?> map) : IDisposable
+public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
 {
     // The icons decoded lately; the tree asks for the same few hundred again and again.
     private const int IconsKept = 4000;
@@ -18,6 +19,11 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable
     // An install put aside for another stays open until the end: a request may still be reading it.
     private readonly List<GameFiles> _retired = [];
     private volatile GameFiles? _files;
+
+    // The install's tables, opened when the first is asked for, and the folders listed. Both are the install's alone.
+    private readonly Lock _install = new();
+    private readonly Dictionary<(string Folder, string Extension, GraphicsMode Mode), IReadOnlyList<string>> _lists = [];
+    private GameTables? _tables;
 
     // By mode and path as asked. Another map or install gets a new one, so an icon still being read for the old one is not
     // kept for it.
@@ -31,12 +37,18 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable
     /// <summary>Takes the files of an install that is open already, in place of any before.</summary>
     public void Use(GameFiles files)
     {
-        if (_files is { } before && before != files)
+        lock (_install)
         {
-            _retired.Add(before);
+            if (_files is { } before && before != files)
+            {
+                _retired.Add(before);
+            }
+
+            _files = files;
+            _tables = null;
+            _lists.Clear();
         }
 
-        _files = files;
         _icons = NoIcons();
         _first.TrySetResult();
     }
@@ -47,11 +59,40 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable
     /// <summary>Forgets the icons read, for a map opened or read again: its imports may differ.</summary>
     public void MapChanged() => _icons = NoIcons();
 
-    /// <summary>
-    /// A file's bytes: the map's file of that name, else the game's in the graphics mode; null when neither has it.
-    /// </summary>
+    /// <inheritdoc/>
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De) =>
         FromMap(path) ?? _files?.Read(path, mode.Key());
+
+    /// <inheritdoc/>
+    public bool IsMaps(string path) => FromMap(path) != null;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode)
+    {
+        lock (_install)
+        {
+            if (_files is not { } files)
+            {
+                return [];
+            }
+
+            if (!_lists.TryGetValue((folder, extension, mode), out var known))
+            {
+                known = _lists[(folder, extension, mode)] = files.List(folder, mode.Key(), extension);
+            }
+
+            return known;
+        }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MetaRow>? Table(string path)
+    {
+        lock (_install)
+        {
+            return _files is { } files ? (_tables ??= GameTables.OpenInstall(files)).Table(path) : null;
+        }
+    }
 
     /// <summary>An icon (any texture) as PNG, in a graphics mode; null when there is none or it cannot be decoded.</summary>
     public byte[]? Icon(string path, GraphicsMode mode = GraphicsMode.De)
@@ -82,6 +123,7 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        _tables?.Dispose();
         _files?.Dispose();
         foreach (var files in _retired)
         {

@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using System.Web;
 
 namespace MoonwellEditor.Bridge;
@@ -12,10 +13,16 @@ public sealed record PageFile(string Type, byte[] Bytes);
 
 /// <summary>
 /// Files the page loads by address rather than asks for with a command: <c>/assets/icon?path=...&amp;mode=de</c> is
-/// <c>icon</c> of the subject <c>assets</c>. What follows the <c>?</c> is read into a record of texts and enums.
+/// <c>icon</c> of the subject <c>assets</c>. What follows the <c>?</c> is read into a record of texts, numbers and enums.
 /// </summary>
 public sealed class FileAddress
 {
+    // Everything in a query is text, a number too.
+    private static readonly JsonSerializerOptions Query = new(BridgeJson.Arguments)
+    {
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
+    };
+
     private readonly Func<object, Task<PageFile?>> _find;
 
     private FileAddress(string name, Type args, Func<object, Task<PageFile?>> find)
@@ -45,7 +52,7 @@ public sealed class FileAddress
         object? args;
         try
         {
-            args = Read(HttpUtility.ParseQueryString(query)).Deserialize(Args, BridgeJson.Arguments);
+            args = Read(HttpUtility.ParseQueryString(query)).Deserialize(Args, Query);
         }
         catch (JsonException)
         {

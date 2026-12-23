@@ -117,6 +117,8 @@ public sealed class MessageRunnerTests
         Assert.Null(await runner.File("/sample/portrait", "?name=nobody"));
         Assert.Null(await runner.File("/sample/portrait", ""));
         Assert.Null(await runner.File("/sample/portrait", "?name=Ann&size=huge"));
+        Assert.Equal("Ann, Small, 3"u8.ToArray(), (await runner.File("/sample/portrait", "?name=Ann&age=3"))!.Bytes);
+        Assert.Null(await runner.File("/sample/portrait", "?name=Ann&age=old"));
         Assert.Null(await runner.File("/sample/other", "?name=Ann"));
         Assert.Null(await runner.File("/portrait", "?name=Ann"));
     }
@@ -167,7 +169,7 @@ public sealed class MessageRunnerTests
         [
             FileAddress.Of<Portrait>("portrait", args => Task.FromResult(args.Name == "nobody"
                 ? null
-                : new PageFile("text/plain", System.Text.Encoding.UTF8.GetBytes($"{args.Name}, {args.Size}")))),
+                : new PageFile("text/plain", System.Text.Encoding.UTF8.GetBytes($"{args.Name}, {args.Size}{(args.Age is { } age ? $", {age}" : "")}")))),
         ];
     }
 
@@ -175,7 +177,7 @@ public sealed class MessageRunnerTests
 
     private sealed record Names([property: System.Text.Json.Serialization.JsonPropertyName("names")] IReadOnlyList<string> All);
 
-    private sealed record Portrait(string Name, Size Size = Size.Small);
+    private sealed record Portrait(string Name, Size Size = Size.Small, int? Age = null);
 
     private enum Size
     {

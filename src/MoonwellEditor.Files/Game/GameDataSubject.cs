@@ -33,6 +33,9 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Errors => [typeof(GameDataError), typeof(DialogError)];
 
+    /// <inheritdoc/>
+    public override IReadOnlyList<Type> Rules => [typeof(PlayerRules)];
+
     /// <summary>Where the game's data stands.</summary>
     public GameDataState State
     {

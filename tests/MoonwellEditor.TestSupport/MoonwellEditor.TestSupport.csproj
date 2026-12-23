@@ -1,12 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- What the tests of several modules share: the map files in tests/fixtures, copies of them, and the game's data. -->
+  <!-- What the tests of several modules share: the map files in tests/fixtures, copies of them, small terrains, and the
+       game's data, files and maps. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
     <PackageReference Include="xunit.extensibility.core" Version="2.9.3" />
   </ItemGroup>
 
