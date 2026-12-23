@@ -378,7 +378,7 @@ export type FieldView = {
   /** What is wrong with the map's value by World Editor's limits (`Above World Editor's limit of 500000.`), several joined by a space; null when nothing is or the map does not change the field. */
   warning: string | null;
   /** The standard values per graphics mode when they differ; null when they do not. */
-  modes: Partial<Record<GraphicsMode, string>> | null;
+  modes: Partial<Record<GraphicsMode, ModeValue>> | null;
   /** What game file the field names; null for none. */
   asset: AssetKind | null;
   /** The metadata's type as written (`model`, `soundLabel`), which says how World Editor shows the field; null when not known. */
@@ -591,6 +591,14 @@ export type MapState = {
 
 /** What any message can fail with, whatever its subject. */
 export type MessageError = "unknownMessage" | "badRequest" | "failed";
+
+/** A field's standard value in one graphics mode. */
+export type ModeValue = {
+  /** The value. */
+  value: string;
+  /** How World Editor shows the file that it is (FieldView.FileNames). */
+  fileNames: string | null;
+};
 
 /** A field's new value. */
 export type NewValue = {

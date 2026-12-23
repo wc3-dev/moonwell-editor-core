@@ -129,10 +129,15 @@ public sealed record FieldView(
     bool Changed,
     bool Skin,
     string? Warning,
-    IReadOnlyDictionary<GraphicsMode, string>? Modes,
+    IReadOnlyDictionary<GraphicsMode, ModeValue>? Modes,
     AssetKind? Asset = null,
     string? Meta = null,
     int Data = 0,
     int? MaxLength = null,
     string? FileNames = null,
     string? BaseFileNames = null);
+
+/// <summary>A field's standard value in one graphics mode.</summary>
+/// <param name="Value">The value.</param>
+/// <param name="FileNames">How World Editor shows the file that it is (<see cref="FieldView.FileNames"/>).</param>
+public sealed record ModeValue(string Value, string? FileNames);

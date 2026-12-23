@@ -212,7 +212,8 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     {
         var standardValue = StandardValue(field, level, standard);
         var mapValue = MapValue(field, level, map);
-        var modes = standard.Modes.GetValueOrDefault(Key(field, level));
+        var modes = standard.Modes.GetValueOrDefault(Key(field, level))?.ToDictionary(
+            each => each.Key, each => new ModeValue(each.Value, game.FileNames.Shown(field.Meta, each.Value)));
         var standardNames = game.FileNames.Shown(field.Meta, standardValue);
         return new FieldView(
             field.Id,
