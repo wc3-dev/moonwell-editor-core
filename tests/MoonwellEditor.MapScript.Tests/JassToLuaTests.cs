@@ -52,6 +52,21 @@ public sealed class JassToLuaTests
                 "endloop"));
     }
 
+    // A trigger "Go!" has these names.
+    [Fact]
+    public void A_name_that_ends_in_an_underscore_stays_as_it_is()
+    {
+        Assert.Equal(
+            ["function InitTrig_Go_()", "gg_trg_Go_ = CreateTrigger()", "if (gg_trg_Go_ ~= nil) then", "Say(\"a_ b_\", gg_trg_Go_)", "end", "end"],
+            Lua(
+                "function InitTrig_Go_ takes nothing returns nothing",
+                "    set gg_trg_Go_ = CreateTrigger(  )",
+                "    if ( gg_trg_Go_ != null ) then",
+                "        call Say( \"a_ b_\", gg_trg_Go_ )",
+                "    endif",
+                "endfunction"));
+    }
+
     [Fact]
     public void A_custom_script_line_is_the_maps_own_lua_with_the_jass_lines_indent()
     {

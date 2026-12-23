@@ -1,0 +1,26 @@
+namespace MoonwellEditor.MapScript;
+
+/// <summary>What a map's triggers put in its script, in the map's language.</summary>
+/// <param name="Variables">The user's variables, as the globals declare them.</param>
+/// <param name="TriggerVariables">The triggers' own variables, likewise.</param>
+/// <param name="InitGlobals">The function <c>InitGlobals</c>.</param>
+/// <param name="Header">The map's own script.</param>
+/// <param name="Scripts">The custom script items, one after another.</param>
+/// <param name="Functions">The triggers' functions and those that start them, each with a blank line after it.</param>
+/// <param name="Starts">Whether <c>InitCustomTriggers</c> is one of them.</param>
+/// <param name="RunsAtStart">Whether <c>RunInitializationTriggers</c> is.</param>
+/// <param name="Placed">The placed things the triggers name (<c>gg_unit_hfoo_0001</c>): only those have a variable.</param>
+public sealed record TriggerCode(
+    IReadOnlyList<string> Variables,
+    IReadOnlyList<string> TriggerVariables,
+    IReadOnlyList<string> InitGlobals,
+    IReadOnlyList<string> Header,
+    IReadOnlyList<string> Scripts,
+    IReadOnlyList<string> Functions,
+    bool Starts,
+    bool RunsAtStart,
+    IReadOnlySet<string> Placed)
+{
+    /// <summary>All of it that can use what the script makes.</summary>
+    internal IEnumerable<string> Uses => [.. Header, .. Scripts, .. Functions];
+}

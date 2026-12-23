@@ -10,6 +10,7 @@
     <Project Path="src/MoonwellEditor.Settings/MoonwellEditor.Settings.csproj" />
     <Project Path="src/MoonwellEditor.Terrain/MoonwellEditor.Terrain.csproj" />
     <Project Path="src/MoonwellEditor.TerrainRules/MoonwellEditor.TerrainRules.csproj" />
+    <Project Path="src/MoonwellEditor.Triggers/MoonwellEditor.Triggers.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MoonwellEditor.Bridge.Tests/MoonwellEditor.Bridge.Tests.csproj" />
@@ -25,6 +26,7 @@
     <Project Path="tests/MoonwellEditor.Terrain.Tests/MoonwellEditor.Terrain.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.TerrainRules.Tests/MoonwellEditor.TerrainRules.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.TestSupport/MoonwellEditor.TestSupport.csproj" />
+    <Project Path="tests/MoonwellEditor.Triggers.Tests/MoonwellEditor.Triggers.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
     <Project Path="tools/MoonwellEditor.Contract/MoonwellEditor.Contract.csproj" />

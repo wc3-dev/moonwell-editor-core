@@ -23,11 +23,15 @@ internal sealed partial class Script
     private static readonly string[] VariableKinds =
         ["gg_rct_", "gg_cam_", "gg_snd_", "gg_trg_", "gg_unit_", "gg_item_", "gg_dest_", "gg_rg_"];
 
-    // What main calls to make the map's things, in World Editor's order, and the call after them, which every main has.
+    // The call every main has, and what main calls before it to make the map's things and after it to start the triggers, in
+    // World Editor's order.
+    private const string Always = "InitBlizzard";
+
     private static readonly string[] CallOrder =
     [
         "InitSounds", "CreateRegions", "CreateCameras", "InitUpgrades", "InitTechTree", "CreateAllDestructables",
-        "CreateAllItems", "InitRandomGroups", "CreateAllUnits", "InitBlizzard",
+        "CreateAllItems", "InitRandomGroups", "CreateAllUnits", Always, "InitGlobals", "InitCustomTriggers",
+        "RunInitializationTriggers",
     ];
 
     private readonly string _lineEnd;
@@ -190,12 +194,12 @@ internal sealed partial class Script
     public bool MainCalls(string name) => Function("main") is { } main && CallIn(main, name) >= 0;
 
     /// <summary>
-    /// Has <c>main</c> call a function that makes things, or not, each call before the ones World Editor writes after it.
+    /// Has <c>main</c> call one of World Editor's functions, or not, each call where World Editor has it among the others.
     /// False when the script has no <c>main</c> as World Editor writes it.
     /// </summary>
     public bool PutCall(string name, bool wanted)
     {
-        if (Function("main") is not { } main || CallIn(main, "InitBlizzard") is var last && last < 0)
+        if (Function("main") is not { } main || CallIn(main, Always) is var always && always < 0)
         {
             return false;
         }
@@ -207,10 +211,55 @@ internal sealed partial class Script
         }
         else if (at < 0 && wanted)
         {
-            var place = CallOrder[(Array.IndexOf(CallOrder, name) + 1)..].Select(later => CallIn(main, later)).First(found => found >= 0);
-            Lines.Insert(place, Lines[last].Replace("InitBlizzard", name, StringComparison.Ordinal));
+            // Of what main calls first, each goes before the next one there is; of the rest, after the one before it.
+            var rank = Array.IndexOf(CallOrder, name);
+            var place = rank < Array.IndexOf(CallOrder, Always)
+                ? CallOrder[(rank + 1)..].Select(later => CallIn(main, later)).First(found => found >= 0)
+                : CallOrder[..rank].Reverse().Select(earlier => CallIn(main, earlier)).First(found => found >= 0) + 1;
+            Lines.Insert(place, Lines[always].Replace(Always, name, StringComparison.Ordinal));
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Puts the triggers' code in the place of what the script has of it. False, with the script half changed, when it is not
+    /// laid out as World Editor's.
+    /// </summary>
+    public bool PutTriggers(TriggerCode code)
+    {
+        // From the last place to the first, so that one found stays right.
+        if (!HasGlobals || TriggerPlaces() is not var (custom, triggers)
+            || !PutCall("InitGlobals", code.Variables.Count > 0 || MainCalls("InitGlobals"))
+            || !PutCall("InitCustomTriggers", code.Starts)
+            || !PutCall("RunInitializationTriggers", code.RunsAtStart))
+        {
+            return false;
+        }
+
+        if (Lua)
+        {
+            // The map's own script comes after the functions that make things, with the triggers right behind it.
+            Replace(triggers, [.. code.Header, .. code.Functions.Count > 0 || code.Header.Count == 0 ? code.Functions : [""]]);
+            Replace(custom, code.Scripts);
+        }
+        else
+        {
+            Replace(triggers, ["", .. code.Functions]);
+            Replace(custom, code.Header.Count > 0 ? [.. code.Header, "", .. code.Scripts] : code.Scripts.Count > 0 ? code.Scripts : [""]);
+        }
+
+        if (Function("InitGlobals") is { } initGlobals)
+        {
+            Replace(initGlobals, code.InitGlobals);
+        }
+        else if (code.Variables.Count > 0)
+        {
+            Lines.InsertRange(GlobalsEnd + 1, ["", .. code.InitGlobals]);
+        }
+
+        PutVariables("gg_trg_", code.TriggerVariables);
+        PutUserVariables(code.Variables);
         return true;
     }
 
@@ -284,6 +333,43 @@ internal sealed partial class Script
 
     [GeneratedRegex(@"^function (\w+)\(\)$")]
     private static partial Regex LuaFunction();
+
+    private void Replace(LineRange range, IReadOnlyList<string> written)
+    {
+        Lines.RemoveRange(range.From, range.To - range.From);
+        Lines.InsertRange(range.From, written);
+    }
+
+    // The user's variables come first in the globals, in JASS under a comment of their own.
+    private void PutUserVariables(IReadOnlyList<string> written)
+    {
+        if (Lua)
+        {
+            var old = Variables("udg_");
+            foreach (var at in old.Reverse())
+            {
+                Lines.RemoveAt(at);
+            }
+
+            Lines.InsertRange(old.Count > 0 ? old[0] : 0, written);
+            return;
+        }
+
+        var globals = Lines.IndexOf("globals") + 1;
+        var user = Comment("// User-defined");
+        var generated = Comment("// Generated");
+        if (user >= 0)
+        {
+            Lines.RemoveRange(user, (generated > user ? generated : GlobalsEnd) - user);
+        }
+
+        if (written.Count > 0)
+        {
+            Lines.InsertRange(user >= 0 ? user : globals, ["    // User-defined", .. written, .. generated >= 0 ? [""] : Array.Empty<string>()]);
+        }
+
+        int Comment(string text) => Lines.FindIndex(globals, GlobalsEnd - globals, line => line.Trim() == text);
+    }
 
     // World Editor's versions space a call's parentheses differently.
     private static string Spaceless(string line) => string.Concat(line.Where(each => !char.IsWhiteSpace(each)));
@@ -398,11 +484,12 @@ internal sealed partial class Script
         }
 
         // The triggers end with the last function that starts them, or, with none, where the functions after them start.
-        var from = things.Count > 0 ? EndOf(things[^1].At.From) + 1 : initGlobals.To;
+        var custom = After(initGlobals.From);
+        var from = things.Count > 0 ? things[^1].At.To : custom;
         var starts = Math.Max(
             Lines.LastIndexOf("function InitCustomTriggers()", main), Lines.LastIndexOf("function RunInitializationTriggers()", main));
-        var end = starts >= from ? EndOf(starts) + 1 : after;
-        return end < from ? null : (new LineRange(initGlobals.To, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
+        var end = starts >= from ? After(starts) : after;
+        return end < from ? null : (new LineRange(custom, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
     }
 
     // The first of the functions World Editor has right before main, for upgrades, techs and players; main when it has none.

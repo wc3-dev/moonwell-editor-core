@@ -8,16 +8,10 @@ using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.MapScript;
 
-/// <summary>What the triggers a save writes use of what World Editor makes in the script.</summary>
-/// <param name="Placed">The placed things they name (<c>gg_unit_hfoo_0001</c>): only those have a variable.</param>
-/// <param name="All">Every name of World Editor's they use, in the map's own code too.</param>
-public sealed record TriggerUse(IReadOnlySet<string> Placed, IReadOnlySet<string> All);
-
-/// <summary>What a save does to a script for what is placed on the map.</summary>
+/// <summary>What a save does to a script.</summary>
 /// <param name="Text">The script; null when it stays as it is.</param>
 /// <param name="Notes">For the user: why a part that should have changed was left as it is.</param>
-/// <param name="Missing">The placed things the triggers name that the script does not make.</param>
-public sealed record PlacedChange(string? Text, IReadOnlyList<string> Notes, IReadOnlyList<string> Missing);
+public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// The parts of a map's script that World Editor makes from the map's files: placed units and items
@@ -50,15 +44,16 @@ public static partial class PlacedScript
 
     /// <summary>
     /// The script <paramref name="script"/>, made from <paramref name="before"/>, with each part that
-    /// <paramref name="after"/> changes written again.
+    /// <paramref name="after"/> changes written again, and with the triggers' code when a save writes that. Code that cannot
+    /// go in leaves the triggers in the script as they were, and a note says why.
     /// </summary>
     /// <param name="script">The script; its line ends are kept.</param>
     /// <param name="before">What the script was made from.</param>
     /// <param name="after">The same as it is saved.</param>
     /// <param name="changed">The names of the files the save writes.</param>
-    /// <param name="triggers">What the triggers use, when the save writes them again; null when the script's stay.</param>
-    public static PlacedChange Write(
-        string script, ScriptSources before, ScriptSources after, IReadOnlySet<string> changed, TriggerUse? triggers = null)
+    /// <param name="triggers">The triggers' code, when the save writes it again; null when the script's stays.</param>
+    public static ScriptChange Write(
+        string script, ScriptSources before, ScriptSources after, IReadOnlySet<string> changed, TriggerCode? triggers = null)
     {
         var was = new PlacedFiles(before);
         var now = new PlacedFiles(after);
@@ -69,7 +64,7 @@ public static partial class PlacedScript
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return new PlacedChange(null, [Texts.Get("script.failed", ("reason", exception.Message))], []);
+            return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))]);
         }
 
         var names = DeclaredThings(old);
@@ -109,8 +104,13 @@ public static partial class PlacedScript
         }
 
         var result = Apply(old, changes, triggers, notes);
-        var missing = triggers == null ? [] : Declare(result, triggers.Placed, now, all);
-        return new PlacedChange(result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), notes, missing);
+        if (triggers != null && Put(result, triggers, now, all) is { } problem)
+        {
+            var without = Write(script, before, after, changed);
+            return without with { Notes = [.. without.Notes, Texts.Get("script.triggersKept", ("reason", problem))] };
+        }
+
+        return new ScriptChange(result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), notes);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ public static partial class PlacedScript
 
     // The script with the changes in it. One that cannot be put in is left out, and so is one that would leave the script
     // using a name nothing declares.
-    private static Script Apply(Script old, List<Change> changes, TriggerUse? triggers, List<string> notes)
+    private static Script Apply(Script old, List<Change> changes, TriggerCode? triggers, List<string> notes)
     {
         while (true)
         {
@@ -180,7 +180,7 @@ public static partial class PlacedScript
 
     // A change to leave out, and the name it is for: one that takes a name the script still uses, or uses a name whose own
     // part was not written.
-    private static (int Change, string Name) Undeclared(Script script, List<Change> changes, TriggerUse? triggers)
+    private static (int Change, string Name) Undeclared(Script script, List<Change> changes, TriggerCode? triggers)
     {
         if (changes.Count == 0)
         {
@@ -205,7 +205,7 @@ public static partial class PlacedScript
             }
         }
 
-        used.UnionWith((triggers?.All ?? new HashSet<string>()).SelectMany(TakenIn));
+        used.UnionWith((triggers?.Uses ?? []).SelectMany(TakenIn));
         foreach (var name in used.Except(declared).Order(StringComparer.Ordinal))
         {
             var takes = changes.FindIndex(change => Has(change.Made.Declarations, name) && !Has(change.Written.Declarations, name));
@@ -223,13 +223,12 @@ public static partial class PlacedScript
 
     private static bool Has(IEnumerable<string> lines, string name) => lines.Any(line => TakenIn(line).Contains(name));
 
-    // World Editor makes a variable for a placed thing only when a trigger names it. Declares those the script does not have
-    // yet, and gives those it cannot. The part for the units and items has set theirs where they are made; where the script's
-    // is not World Editor's, each is set in the line that makes it, or in one after that.
-    private static List<string> Declare(Script script, IReadOnlySet<string> named, PlacedFiles files, IReadOnlySet<string> all)
+    // Puts the triggers' code in, with a variable for each placed thing the triggers name: World Editor makes one only for
+    // those. The part for the units and items has set theirs where they are made; where the script's is not World Editor's,
+    // each is set in the line that makes it, or in one after that. Gives why the code cannot go in.
+    private static string? Put(Script script, TriggerCode triggers, PlacedFiles files, IReadOnlySet<string> all)
     {
-        var missing = new List<string>();
-        foreach (var name in named.Except(DeclaredThings(script)).Order(StringComparer.Ordinal).ToList())
+        foreach (var name in triggers.Placed.Except(DeclaredThings(script)).Order(StringComparer.Ordinal).ToList())
         {
             var kind = UnitsPart.KindOf(name);
             if (kind == null || !(IsSet(script, name) || SetWhereMade(script, name, files))
@@ -238,11 +237,11 @@ public static partial class PlacedScript
                     ScriptLines.Variables(files, kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
                     Before(name, files, all)))
             {
-                missing.Add(name);
+                return Texts.Get("script.notMade", ("name", name));
             }
         }
 
-        return missing;
+        return script.PutTriggers(triggers) ? null : Texts.Get("script.triggersCut");
     }
 
     private static bool IsSet(Script script, string name) => script.Lines.Exists(line =>

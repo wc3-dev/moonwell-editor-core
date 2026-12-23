@@ -87,7 +87,7 @@ internal static class SmallMap
     }
 
     /// <summary>A script after a save that changes one of the map's files.</summary>
-    public static PlacedChange Save(string script, string file, byte[] before, byte[] after, TriggerUse? triggers = null)
+    public static ScriptChange Save(string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null)
     {
         ScriptSources Files(byte[] bytes) => new(name => name == file ? bytes : Store.Read(name), (_, _) => null, _ => false);
 
@@ -95,8 +95,21 @@ internal static class SmallMap
             script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);
     }
 
-    /// <summary>What triggers use that name these placed things and nothing else.</summary>
-    public static TriggerUse Use(params string[] names) => new(names.ToHashSet(StringComparer.Ordinal), names.ToHashSet(StringComparer.Ordinal));
+    /// <summary>The code of triggers that name these placed things.</summary>
+    public static TriggerCode Code(params string[] names) => new(
+        [],
+        ["gg_trg_Kill = nil"],
+        ["function InitGlobals()", "end"],
+        [],
+        [],
+        [
+            "function Trig_Kill_Actions()", .. names.Select(name => $"KillWidget({name})"), "end", "",
+            "function InitTrig_Kill()", "gg_trg_Kill = CreateTrigger()", "TriggerAddAction(gg_trg_Kill, Trig_Kill_Actions)", "end", "",
+            "function InitCustomTriggers()", "InitTrig_Kill()", "end", "",
+        ],
+        Starts: true,
+        RunsAtStart: false,
+        names.ToHashSet(StringComparer.Ordinal));
 
     private static byte[] With<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
     {

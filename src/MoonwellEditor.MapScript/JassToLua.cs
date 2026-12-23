@@ -15,6 +15,10 @@ public sealed partial class JassToLua(ScriptTypes types)
     /// <summary>Starts a custom script line in the JASS that a Lua map's triggers are first written as.</summary>
     public const char UserCode = '\u0001';
 
+    // Put behind a name that ends in _, as that of a trigger "Go!" does (gg_trg_Go_), while a line is read: War3Net takes no
+    // such name in JASS.
+    private const string NameEnd = "0end0";
+
     private readonly Dictionary<string, string> _locals = new(StringComparer.Ordinal);
 
     /// <summary>The Lua lines of <paramref name="jass"/>, lines of JASS as World Editor writes them.</summary>
@@ -39,6 +43,9 @@ public sealed partial class JassToLua(ScriptTypes types)
 
     [GeneratedRegex(@"^function (\w+) takes (.+) returns (\w+)$")]
     private static partial Regex Declarator();
+
+    [GeneratedRegex(@"\b[A-Za-z]\w*_\b")]
+    private static partial Regex OpenEnded();
 
     private string Line(string text)
     {
@@ -72,7 +79,7 @@ public sealed partial class JassToLua(ScriptTypes types)
             return $"elseif {Expression(text["elseif ".Length..^" then".Length])} then";
         }
 
-        return Statement(JassSyntaxFactory.ParseStatement(text));
+        return Read(text, line => Statement(JassSyntaxFactory.ParseStatement(line)));
     }
 
     private string Function(string name, string parameters, string returns)
@@ -139,7 +146,10 @@ public sealed partial class JassToLua(ScriptTypes types)
         _ => "",
     };
 
-    private string Expression(string text) => Print(JassSyntaxFactory.ParseExpression(text));
+    private string Expression(string text) => Read(text, line => Print(JassSyntaxFactory.ParseExpression(line)));
+
+    private static string Read(string text, Func<string, string> translate) =>
+        translate(OpenEnded().Replace(text, name => name.Value + NameEnd)).Replace(NameEnd, "", StringComparison.Ordinal);
 
     // A null given for text is empty text.
     private string Arguments(string function, JassArgumentListSyntax arguments) =>

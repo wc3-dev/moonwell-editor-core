@@ -13,6 +13,7 @@ file is the list of what a module may use.
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
+| Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Map script, Files |
@@ -160,6 +161,33 @@ script.
 
 `InstallScriptsTests` writes every part of the install's 273 maps and compares it with what World Editor wrote for them.
 `TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
+
+The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
+because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
+trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why.
+
+## The triggers
+
+`TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
+scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
+War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31.
+
+- **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
+  `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
+- **A function is found by its path**, such as `3/c1/p2` (`Found`): the fourth function of the trigger, the second in its
+  blocks, the third parameter of that. A path is right until the next edit, so an edit that moves something gives the new one.
+- **The core says what fits.** `ParameterTypes` holds what a parameter takes, by the game's types, and `Choices` lists it for one
+  parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
+  is offered.
+- A thing on the map is named by what the script calls it (`gg_rct_Spawn_Point`). `IMapNames` tells the names the user gave.
+
+`TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
+read a map's triggers at all.
+
+`TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
+helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back, but one,
+where World Editor wrote a helper nothing uses. To compare more Lua maps, put some that World Editor saved in a folder and name
+it in `MOONWELL_LUA_MAPS`.
 
 ## The bridge package
 
