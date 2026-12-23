@@ -43,7 +43,7 @@ public sealed class EditorCore : IDisposable
             new AssetsSubject(_assets),
             _map,
             new ObjectsSubject(_map),
-            new TerrainSubject(_map, _assets),
+            new TerrainSubject(_map),
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -139,7 +139,7 @@ public sealed class EditorCore : IDisposable
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
-        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map)];
+        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, _assets)];
 }
 
 /// <summary>What of the page's look the window shares.</summary>

@@ -217,7 +217,7 @@ public sealed class EditorCoreTests
         Assert.Equal("sd", Text(scene, "mode"));
         Assert.Contains(things.EnumerateArray(), thing => Text(thing, "kind") == "startLocation");
         var ground = await Ground(scene);
-        Assert.Equal(17, BitConverter.ToInt32(ground!.Bytes));
+        Assert.Equal([0, 0, 17, 13], Enumerable.Range(0, 4).Select(at => BitConverter.ToInt32(ground!.Bytes, at * 4)));
         Assert.Equal(64 * 48 + 8, (await page.Core.File("/terrain/pathing", ""))!.Bytes.Length);
 
         // The grounds of the last few scenes are kept, and each scene has a number of its own.

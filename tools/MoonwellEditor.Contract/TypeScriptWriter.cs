@@ -138,7 +138,8 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
             return Reference(inner, side, path);
         }
 
-        if (type == typeof(string))
+        // Bytes are in base 64.
+        if (type == typeof(string) || type == typeof(byte[]))
         {
             return "string";
         }

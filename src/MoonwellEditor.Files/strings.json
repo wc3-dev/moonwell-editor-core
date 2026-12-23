@@ -122,6 +122,9 @@
   "save.fileNotSaved": "{name} was not saved{before}: {error}",
   "save.savedBefore": " ({names} saved before it)",
   "save.unavailable": "The map file is gone or locked: {error}",
+  "terrain.changedOnDisk": "Another program changed {name} since this map was opened. Open the map again to edit its terrain.",
+  "terrain.noInfo": "The map has no info file (war3map.w3i), which this needs.",
+  "terrain.noTile": "The game has no tile or cliff type {tile}.",
   "terrain.none": "The map has no terrain file (war3map.w3e), so its ground is not drawn.",
   "terrain.randomBuilding": "Random Building",
   "terrain.randomItem": "Random Item",
@@ -150,5 +153,6 @@
   "terrain.tileset.underground": "Underground",
   "terrain.tileset.village": "Village",
   "terrain.tileset.villageFall": "Village Fall",
+  "terrain.tooManyTiles": "A map can have {most} tiles at most.",
   "terrain.unreadable": "{name} could not be read: {reason}"
 }

@@ -134,7 +134,28 @@ How the game does it was read from its files and seen in the game (3.0.1), and t
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it, `Water` how the
 water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
 
-Nothing edits the terrain yet. `TerrainPart` reads its files when they are first asked for, and does not hold them.
+## The terrain as it is edited
+
+`TerrainPart` reads its files when they are first asked for and holds them from the first edit on. `TerrainState` is the terrain
+as it is now, with what the game makes of it (heights, cliffs, textures), worked out when asked for and kept until the terrain
+changes.
+
+Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
+the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
+pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
+players start. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+
+A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
+
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
+others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
+
+The page does not read the map again after an edit. The scene has a number, and `terrain.changes` gives everything that changed
+since that number, as it is now: the bytes of a part of the ground, the cliffs and the pathing there, the things that look
+another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a
+page, and checks that it ends up with what a new page would read.
+
+What the page sends bit by bit, as a brush's stroke, is one edit: `OpenMap.Do` joins those with the same key.
 
 ## The bridge package
 

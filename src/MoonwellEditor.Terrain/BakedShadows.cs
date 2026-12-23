@@ -16,24 +16,21 @@ internal sealed record CastShadow(float X, float Y, string Picture);
 /// </summary>
 internal static class BakedShadows
 {
+    /// <summary>How many tiles away what casts a shadow on a tile can stand: the game's largest picture is 64 across.</summary>
+    public const int Furthest = 9;
+
     /// <summary>
     /// The map's own shadows with the ones cast added. <paramref name="baked"/> is <c>war3map.shd</c>; without it, or with one of
     /// another size, nothing else is in shadow.
     /// </summary>
-    public static byte[] With(byte[]? baked, TerrainGrid grid, IReadOnlyList<CastShadow> cast, IGameFiles game)
+    public static byte[] With(byte[]? baked, TerrainGrid grid, IReadOnlyList<CastShadow> cast, TypeLooks looks)
     {
         const float Quarter = 32f;
         var (across, up) = ((grid.Columns - 1) * GroundRules.QuartersAcross, (grid.Rows - 1) * GroundRules.QuartersAcross);
         var shadows = baked?.Length == across * up ? (byte[])baked.Clone() : new byte[across * up];
-        var pictures = new Dictionary<string, Rgba?>(StringComparer.OrdinalIgnoreCase);
         foreach (var (x, y, path) in cast)
         {
-            if (!pictures.TryGetValue(path, out var picture))
-            {
-                picture = pictures[path] = game.File(path, GraphicsMode.Sd) is { } bytes ? Textures.Decode(bytes) : null;
-            }
-
-            if (picture == null)
+            if (looks.PictureAt(path) is not { } picture)
             {
                 continue;
             }
@@ -51,6 +48,19 @@ internal static class BakedShadows
         }
 
         return shadows;
+    }
+
+    /// <summary>The corners round the tiles a cast shadow can be on; null for one without a picture.</summary>
+    public static TileRect? AreaOf(CastShadow cast, Ground ground, TypeLooks looks)
+    {
+        if (looks.PictureAt(cast.Picture) is not { } picture)
+        {
+            return null;
+        }
+
+        var (column, row) = ground.TileAt(cast.X, cast.Y);
+        var reach = (Math.Max(picture.Width, picture.Height) / GroundRules.QuartersAcross) + 1;
+        return new TileRect(column - reach, row - reach, column + 1 + reach, row + 1 + reach);
     }
 
     // The red pixel; the middle one without it.

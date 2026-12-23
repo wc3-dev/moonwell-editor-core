@@ -19,10 +19,13 @@ internal sealed class MadeMap : IDisposable
     {
         _game = game ?? TestGame.Install;
         _files = TempMap.Of(fixture);
-        _map = new Lazy<OpenMap>(() => Open(MapStore.Open(_files.Map), _game));
+        _map = new Lazy<OpenMap>(() => Open(MapStore.Open(_files.Map), _game, GameFiles ?? TestGame.Files));
     }
 
     public string Folder => _files.Folder;
+
+    /// <summary>The game's files, which are asked for when the map is opened; null for the install's.</summary>
+    public IGameFiles? GameFiles { get; set; }
 
     /// <summary>The map, opened the first time it is asked for.</summary>
     public OpenMap Map => _map.Value;
@@ -32,7 +35,7 @@ internal sealed class MadeMap : IDisposable
     public ObjectsPart Objects => Map.Part<ObjectsPart>();
 
     /// <summary>A map of the install, opened with the install's data.</summary>
-    public static OpenMap OfInstall(string map) => Open(InstallMaps.Open(map), TestGame.Install);
+    public static OpenMap OfInstall(string map) => Open(InstallMaps.Open(map), TestGame.Install, TestGame.Files);
 
     public void Put(string name, byte[] bytes)
     {
@@ -73,12 +76,12 @@ internal sealed class MadeMap : IDisposable
         Put(MapDoodads.FileName, Bytes(writer => writer.Write(file)));
     }
 
-    public IReadOnlyList<PlacedThing> Things(GraphicsMode mode = GraphicsMode.Sd) => Terrain.Things(TestGame.Files, mode);
+    public IReadOnlyList<PlacedThing> Things(GraphicsMode mode = GraphicsMode.Sd) => Terrain.Things(mode);
 
     public void Dispose() => _files.Dispose();
 
-    private static OpenMap Open(IMapStore store, GameData game) =>
-        new(store, map => [new ObjectsPart(map, game), map.Strings, new TerrainPart(map)]);
+    public static OpenMap Open(IMapStore store, GameData game, IGameFiles files) =>
+        new(store, map => [new ObjectsPart(map, game), map.Strings, new TerrainPart(map, files)]);
 
     private static byte[] Bytes(Action<BinaryWriter> write)
     {

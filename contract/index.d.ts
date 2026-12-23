@@ -104,10 +104,13 @@ export type Bridge = {
     files: Record<never, never>;
     errors: ObjectsError;
   };
-  /** The open map's terrain and the things placed on it, as the map view draws them. */
+  /** The open map's terrain and the things placed on it: how the map view draws them, and what the user does to them. */
   terrain: {
     commands: {
+      changes: { args: ChangesArgs; answer: TerrainChanges };
+      palette: { args: ViewArgs; answer: Palette };
       scene: { args: ViewArgs; answer: Scene };
+      stroke: { args: StrokeArgs; answer: null };
       things: { args: ViewArgs; answer: PlacedThing[] };
     };
     tells: Record<never, never>;
@@ -116,7 +119,7 @@ export type Bridge = {
       ground: GroundArgs;
       pathing: Record<string, never>;
     };
-    errors: never;
+    errors: TerrainError;
   };
 };
 
@@ -171,7 +174,7 @@ export declare const objectRules: {
   readonly id: string;
 };
 
-/** How `/terrain/ground` lays its bytes out, for both sides. */
+/** How the bytes of the ground are laid out, for both sides. */
 export declare const groundRules: {
   /** How far apart two corners of the ground are. */
   readonly tileSize: number;
@@ -207,6 +210,52 @@ export declare const pathingRules: {
   readonly notFloatable: number;
 };
 
+/** What both sides know of the things placed on a map. */
+export declare const thingRules: {
+  /** The type a player's start location is of. */
+  readonly startLocation: string;
+  /** The type that stands for a unit picked by chance when the game starts. */
+  readonly randomUnit: string;
+  /** The type that stands for a building picked by chance when the game starts. */
+  readonly randomBuilding: string;
+  /** The type that stands for an item picked by chance when the game starts. */
+  readonly randomItem: string;
+  /** The gold mine's type. */
+  readonly goldMine: string;
+  /** The least a doodad's or destructable's scale can be, along each axis. */
+  readonly leastScale: number;
+  /** The most it can be. */
+  readonly mostScale: number;
+  /** How far apart the places are that a type with a pathing texture keeps to. */
+  readonly grid: number;
+  /** The facing a new thing has, in degrees counter-clockwise from east. */
+  readonly facing: number;
+  /** How many items a unit can carry. */
+  readonly itemSlots: number;
+};
+
+/** What both sides know of the tools for the terrain. */
+export declare const toolRules: {
+  /** The largest brush's size; the smallest is 1. */
+  readonly largestBrush: number;
+  /** The most tiles a map lists: what a corner's six bits count in the terrain file's version 12, which a map that lists more than the 16 of version 11 is saved as (one of the install's maps lists 38). */
+  readonly mostTiles: number;
+  /** The most cliff types a map lists: a corner has four bits for them, and 15 there means none. */
+  readonly mostCliffTypes: number;
+  /** The least tiles a map has each way. */
+  readonly leastSize: number;
+  /** The most tiles a map has each way. */
+  readonly mostSize: number;
+  /** A map's size goes in steps of so many tiles. */
+  readonly sizeStep: number;
+  /** The least tiles the playable area has each way, so that the camera's bounds, up to eight tiles less, still hold some. */
+  readonly leastPlayable: number;
+  /** The pixels of the minimap's picture each way. */
+  readonly minimapSize: number;
+  /** The edges of a region lie on a grid so far apart. */
+  readonly regionGrid: number;
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -228,8 +277,23 @@ export type AskArgs = {
 /** What game file a field names. */
 export type AssetKind = "icon" | "model" | "texture";
 
+/** A ground brush. */
+export type Brush = {
+  /** Its outline. */
+  shape: BrushShape;
+  /** 1 to 8, as World Editor's: 2 × size − 1 corners across. */
+  size: number;
+  /** How far a raise, a lower or noise moves the ground in the brush's middle at each step, in game units. */
+  strength: number;
+};
+
+/** A brush's outline. */
+export type BrushShape = "circle" | "square";
+
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
+  /** Its number, which it keeps as long as the map is open. */
+  number: number;
   /** Its name. */
   name: string;
   /** The name triggers use for it, `gg_cam_Intro`. */
@@ -270,6 +334,14 @@ export type ChainLink = {
   id: string;
 };
 
+/** What the page has drawn. */
+export type ChangesArgs = {
+  /** The number of the last change it has, from `terrain.scene` or `terrain.changes`. */
+  since: number;
+  /** The graphics mode chosen. */
+  mode: GraphicsMode;
+};
+
 /** One value of a ChoiceList. */
 export type ChoiceEntry = {
   /** How the data and the object file spell it: `normal`, or for bits the flag's own value (`1`, `2`, `4`), which a field's number adds up. */
@@ -292,6 +364,32 @@ export type ChoiceList = {
   store: FieldStore;
   /** The values, in World Editor's order. */
   entries: ChoiceEntry[];
+};
+
+/** A type of cliff. */
+export type CliffKind = {
+  /** Its id, `CLdi`. */
+  id: string;
+  /** Its name, from World Editor's strings. */
+  name: string;
+  /** Its texture's path, for a picture of it. */
+  texture: string;
+  /** The tile that the ground beside it shows, which a map with it lists too. */
+  groundTile: string;
+};
+
+/** The cliff and ramp models on some of the map's tiles, in place of those that were there. */
+export type CliffPatch = {
+  /** The first tile's column. */
+  left: number;
+  /** The first tile's row. */
+  bottom: number;
+  /** The last tile's column. */
+  right: number;
+  /** The last tile's row. */
+  top: number;
+  /** The models, each by its first tile. */
+  pieces: CliffPiece[];
 };
 
 /** A cliff or ramp model on a tile. */
@@ -443,6 +541,21 @@ export type GroundPicture = {
   half: number;
 };
 
+/** A tile the ground can have. */
+export type GroundTile = {
+  /** Its id, `Ldrt`. */
+  id: string;
+  /** Its name, `Dirt`. */
+  name: string;
+  /** Its texture's path, for a picture of it. */
+  texture: string;
+  /** Whether the map lists it; one that it does not joins its list when it is painted. */
+  inMap: boolean;
+};
+
+/** What a ground brush does to the corners under it. */
+export type GroundTool = "paint" | "raise" | "lower" | "plateau" | "smooth" | "roughen" | "noise" | "blight" | "blightRemove" | "boundary" | "boundaryRemove" | "cliffUpTwo" | "cliffUp" | "cliffDown" | "cliffDownTwo" | "cliffLevel" | "ramp" | "shallowWater" | "deepWater";
+
 /** The map's HD water settings (World Editor's Map Options), which Reforged and Definitive Edition draw water by. */
 export type HdWater = {
   /** How much of its own colour it has at the shore, 0 to 1. */
@@ -565,6 +678,14 @@ export type MapOptions = {
   objects: string;
 };
 
+/** A point of the map, in the game's coordinates. */
+export type MapPoint = {
+  /** How far east. */
+  x: number;
+  /** How far north. */
+  y: number;
+};
+
 /** A rectangle in the game's coordinates. */
 export type MapRect = {
   /** Its left edge. */
@@ -661,6 +782,14 @@ export type OpenArgs = {
   discard?: boolean;
 };
 
+/** What the tools for the ground offer. */
+export type Palette = {
+  /** The tiles of the map's tileset, then the map's others. */
+  tiles: GroundTile[];
+  /** The map's cliff types, in its order: a tool names one by its place here, from 0. */
+  cliffs: CliffKind[];
+};
+
 /** Where one subject's part of the open map stands. */
 export type PartState = {
   /** Goes up with every change to it, an undo's and a redo's too, and is never one a part had before, whatever map was open: a page that shows it reads it again when this is another one than it read. */
@@ -669,9 +798,23 @@ export type PartState = {
   changes: number;
 };
 
+/** The pathing's cells of a part of the map. */
+export type PathingPatch = {
+  /** The first cell's column. */
+  left: number;
+  /** The first cell's row. */
+  bottom: number;
+  /** Cells a row. */
+  columns: number;
+  /** Rows of cells. */
+  rows: number;
+  /** The cells, a byte each, row by row from the bottom left (PathingRules). */
+  cells: string;
+};
+
 /** A thing placed on the map, as the view draws and picks it. */
 export type PlacedThing = {
-  /** Its number, from 1, in the order of the list: the doodad file's, then the unit file's. */
+  /** Its number, which it keeps as long as the map is open; at first from 1, the doodad file's things and then the unit file's. */
   number: number;
   /** What it is. */
   kind: ThingKind;
@@ -731,6 +874,8 @@ export type RecentMap = {
 
 /** A region, as the view draws and picks it. */
 export type RegionMark = {
+  /** Its number, which it keeps as long as the map is open. */
+  number: number;
   /** Its name. */
   name: string;
   /** The name triggers use for it, `gg_rct_Spawn`. */
@@ -779,6 +924,8 @@ export type ScaleArgs = {
 export type Scene = {
   /** The mode it is drawn in: the one asked for, or another when the map does not have that. */
   mode: GraphicsMode;
+  /** The number of the last change it has: `terrain.changes` gives those since then. */
+  number: number;
   /** The number `/terrain/ground` gives this scene's ground by. */
   ground: number;
   /** Corners a row; 0 when the map has no terrain. */
@@ -891,6 +1038,51 @@ export type ShowArgs = {
   /** The place in the folder to open in the program the computer has for it: `themes`, or a file the page may write; null for the folder itself. */
   place?: string | null;
 };
+
+/** What a tool for the ground does at some points, as a part of a stroke: from the mouse button's press to its release. */
+export type StrokeArgs = {
+  /** The stroke's number, another one for each: its parts are one edit. */
+  stroke: number;
+  /** The tool. */
+  tool: GroundTool;
+  /** Where the mouse has been since the part before. */
+  points: MapPoint[];
+  /** The brush. */
+  brush: Brush;
+  /** The tile it gives the ground, by its id, whatever else it does; null for none, but a paint needs one. */
+  tile?: string | null;
+  /** The type of the cliffs it makes, by its place in the map's list. */
+  cliffType?: number;
+  /** Whether a tool for cliffs leaves the water. */
+  keepWater?: boolean;
+};
+
+/** What has changed of the terrain since the page last asked, all of it as it is now: what it need not draw again is left out. */
+export type TerrainChanges = {
+  /** The number of the last change, for the page to ask with the next time. */
+  number: number;
+  /** The whole scene, when the ground is another one: of another size, tileset or list of tiles. */
+  scene: Scene | null;
+  /** The bytes of the corners changed and the tiles round them (GroundRules). */
+  ground: string | null;
+  /** The cliff and ramp models there, when they may be others. */
+  cliffs: CliffPatch | null;
+  /** The pathing there. */
+  pathing: PathingPatch | null;
+  /** Whether Things are all there are. */
+  allThings: boolean;
+  /** The placed things that are new, or drawn another way. */
+  things: PlacedThing[];
+  /** The numbers of those that are not on the map any more. */
+  gone: number[];
+  /** All the regions, when one changed. */
+  regions: RegionMark[] | null;
+  /** All the cameras, when one changed. */
+  cameras: CameraMark[] | null;
+};
+
+/** Why a message about the map's terrain is refused. */
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
