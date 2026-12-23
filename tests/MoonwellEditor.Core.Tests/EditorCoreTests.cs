@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 
 namespace MoonwellEditor.Core.Tests;
@@ -252,6 +253,74 @@ public sealed class EditorCoreTests
         Assert.Equal("999", Text(Field(footman, "uhpm"), "value"));
     }
 
+    [InstallFact]
+    public async Task A_trigger_is_made_undone_and_saved()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        Assert.Equal("noMap", await page.Refused("triggers.tree"));
+        await page.Ask("map.open", new { path = files.Map });
+        var tree = await page.Ask("triggers.tree");
+        Assert.Equal("lua", Text(tree, "language"));
+        Assert.Null(Text(tree, "problem"));
+        var root = tree.GetProperty("items")[0].GetProperty("id").GetInt32();
+        page.Heard("map.changed");
+
+        // A trigger that shows a unit when it dies.
+        var category = (await page.Ask("triggers.add", new { kind = "category", parent = root })).GetInt32();
+        var id = (await page.Ask("triggers.add", new { kind = "trigger", parent = category })).GetInt32();
+        await page.Ask("triggers.rename", new { id, name = "Café" });
+        await page.Ask("triggers.setOptions", new { id, options = new { description = "Shows it." } });
+        var path = (await page.Ask("triggers.addFunction", new { trigger = id, place = new { }, kind = "action", name = "ShowUnitShow" }))
+            .GetString();
+        Assert.Equal("0", path);
+        var choices = await page.Ask("triggers.choices", new { trigger = id, path = "0/p0" });
+        Assert.Contains(choices.GetProperty("functions").EnumerateArray(), each => Text(each, "value") == "GetTriggerUnit");
+        Assert.Equal("unit", Text(choices, "pick"));
+        await page.Ask("triggers.setParameter", new { trigger = id, path = "0/p0", kind = "function", value = "GetTriggerUnit" });
+        Assert.Equal("notThere", await page.Refused(
+            "triggers.setParameter", new { trigger = id, path = "0/p0", kind = "value", value = "3" }));
+
+        var states = page.Heard("map.changed");
+        Assert.Equal(6, states.Count);
+        Assert.Equal(2, states[^1].GetProperty("parts").GetProperty("triggers").GetProperty("changes").GetInt32());
+        var card = Assert.Single((await page.Ask("triggers.cards", new { category })).EnumerateArray());
+        Assert.Equal("Café", Text(card, "name"));
+        Assert.Equal(JsonValueKind.Null, card.GetProperty("place").ValueKind);
+        var action = Assert.Single(card.GetProperty("trigger").GetProperty("actions").EnumerateArray());
+        Assert.Equal("Unhide - Unhide (Triggering unit)", Text(action, "title") + " - " + string.Concat(
+            action.GetProperty("sentence").EnumerateArray().Select(part => Text(part, "text"))));
+
+        Assert.True((await page.Ask("map.undo")).GetBoolean());
+        Assert.True((await page.Ask("map.redo")).GetBoolean());
+        await page.Ask("triggers.setFolded", new { id, folded = true, places = new[] { new { id, x = 40, y = 20 } } });
+        var report = await page.Ask("map.save");
+
+        Assert.Equal(
+            ["war3map.lua", "war3map.wtg", "war3map.wct", "war3map.triggerlayout.json", "war3map.imp"],
+            report.GetProperty("written").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal("", Text(report, "note"));
+        var script = Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.lua")!);
+        Assert.Contains("ShowUnitShow(GetTriggerUnit())", script);
+        Assert.Contains("gg_trg_Caf__ = CreateTrigger()", script);
+
+        var catalog = await page.Ask("triggers.catalog");
+        Assert.InRange(catalog.GetProperty("functions").GetArrayLength(), 500, 2000);
+    }
+
+    [Fact]
+    public async Task Without_the_games_functions_the_triggers_say_so()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        Assert.Equal("noCatalog", await page.Refused("triggers.tree"));
+        Assert.False((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+    }
+
     [Fact]
     public void The_subjects_have_their_names_once_and_every_code_is_one_subjects()
     {
@@ -259,7 +328,7 @@ public sealed class EditorCoreTests
         var subjects = page.Core.Subjects;
 
         Assert.Equal(
-            ["settings", "window", "gameData", "assets", "map", "objects", "terrain"], subjects.Select(subject => subject.Name));
+            ["settings", "window", "gameData", "assets", "map", "objects", "terrain", "triggers"], subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
             .SelectMany(type => Enum.GetNames(type))

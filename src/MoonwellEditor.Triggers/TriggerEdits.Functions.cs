@@ -107,8 +107,8 @@ public sealed partial class TriggerEdits
         return null;
     }
 
-    // A trigger's own list has its events before its conditions before its actions, and a function's blocks follow each other.
-    // The place is one among those of the same kind or block.
+    // The place is one among those of the same kind or block. The first of a kind goes before what World Editor lists after it,
+    // though a file may have the kinds in any order.
     private static void Put(List<TriggerFunction> list, FunctionPlace place, TriggerFunction function)
     {
         var top = place.Parent == null;
@@ -204,7 +204,7 @@ public sealed partial class TriggerEdits
                 ScriptText.Check(value);
                 return ParameterTypes.IsValue(type, value)
                     ? Functions.Typed(value)
-                    : throw new RefusedException(TriggersError.BadValue, Texts.Get("trigger.notNumber", ("value", value)));
+                    : throw new RefusedException(TriggersError.BadTriggerValue, Texts.Get("trigger.notNumber", ("value", value)));
             default:
                 throw Found.Missing();
         }

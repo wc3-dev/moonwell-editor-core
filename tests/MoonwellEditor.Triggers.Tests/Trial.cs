@@ -60,7 +60,7 @@ internal sealed class Trial : IMapNames
     public (string Script, string? Problem) WriteScript(string? script = null)
     {
         script ??= Script;
-        var sources = new ScriptSources(File, (_, _) => null, _ => false);
+        var sources = new ScriptSources(File, (_, _) => null, _ => false, _ => false);
         var code = Triggers.Code(Info, out var problem);
         var change = PlacedScript.Write(script, sources, sources, new HashSet<string>(), code);
         return (change.Text ?? script, problem ?? change.Notes.SingleOrDefault());

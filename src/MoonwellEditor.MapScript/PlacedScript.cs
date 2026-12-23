@@ -11,7 +11,11 @@ namespace MoonwellEditor.MapScript;
 /// <summary>What a save does to a script.</summary>
 /// <param name="Text">The script; null when it stays as it is.</param>
 /// <param name="Notes">For the user: why a part that should have changed was left as it is.</param>
-public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes);
+/// <param name="Doodads">
+/// The map's <c>war3map.doo</c> when it has to change for the script: with a mark on each destructable the script makes now
+/// (<see cref="ScriptMade"/>). Null when it stays as it is saved.
+/// </param>
+public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes, byte[]? Doodads = null);
 
 /// <summary>
 /// The parts of a map's script that World Editor makes from the map's files: placed units and items
@@ -52,8 +56,14 @@ public static partial class PlacedScript
     /// <param name="after">The same as it is saved.</param>
     /// <param name="changed">The names of the files the save writes.</param>
     /// <param name="triggers">The triggers' code, when the save writes it again; null when the script's stays.</param>
+    /// <param name="marks">Whether <c>war3map.doo</c> can be changed too.</param>
     public static ScriptChange Write(
-        string script, ScriptSources before, ScriptSources after, IReadOnlySet<string> changed, TriggerCode? triggers = null)
+        string script,
+        ScriptSources before,
+        ScriptSources after,
+        IReadOnlySet<string> changed,
+        TriggerCode? triggers = null,
+        bool marks = true)
     {
         var was = new PlacedFiles(before);
         var now = new PlacedFiles(after);
@@ -67,14 +77,21 @@ public static partial class PlacedScript
             return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))]);
         }
 
+        // A unit or an item that no trigger names any longer loses its variable. A destructable goes by its mark.
         var names = DeclaredThings(old);
-        var all = names.Union(triggers?.Placed ?? new HashSet<string>()).ToHashSet(StringComparer.Ordinal);
-        var notes = new List<string>();
+        var all = triggers == null
+            ? names
+            : names.Where(name => UnitsPart.KindOf(name) == null).Union(triggers.Placed).ToHashSet(StringComparer.Ordinal);
+        var otherNames = all.Except(names).Concat(names.Except(all)).ToList();
+        var doodads = marks && (triggers != null || changed.Contains(MapDoodads.FileName))
+            ? now.Mark(was, triggers?.Placed ?? names, names)
+            : null;
+        var notes = new List<Note>();
         var changes = new List<Change>();
         foreach (var part in PlacedPart.All)
         {
-            var newFiles = part.Files.Any(changed.Contains);
-            if (!newFiles && !all.Except(names).Any(part.Makes))
+            var newFiles = part.Files.Any(changed.Contains) || (doodads != null && part is DestructablesPart);
+            if (!newFiles && !otherNames.Exists(part.Makes))
             {
                 continue;
             }
@@ -99,18 +116,26 @@ public static partial class PlacedScript
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
-                notes.Add(Texts.Get("script.partFailed", ("part", part.Title), ("reason", exception.Message)));
+                notes.Add(new Note(part, Texts.Get("script.partFailed", ("part", part.Title), ("reason", exception.Message))));
             }
         }
 
         var result = Apply(old, changes, triggers, notes);
+        if (doodads != null && notes.Find(note => note.Part is DestructablesPart) is { } kept)
+        {
+            // The script makes the ones it made, so the marks stay on those.
+            var unmarked = Write(script, before, after, changed, triggers, marks: false);
+            return unmarked with { Notes = [.. new[] { kept.Text }.Union(unmarked.Notes)] };
+        }
+
         if (triggers != null && Put(result, triggers, now, all) is { } problem)
         {
-            var without = Write(script, before, after, changed);
+            var without = Write(script, before, after, changed, null, marks);
             return without with { Notes = [.. without.Notes, Texts.Get("script.triggersKept", ("reason", problem))] };
         }
 
-        return new ScriptChange(result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), notes);
+        return new ScriptChange(
+            result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), [.. notes.Select(note => note.Text)], doodads);
     }
 
     /// <summary>
@@ -142,7 +167,7 @@ public static partial class PlacedScript
     [GeneratedRegex(@"\((?:p, )?\s*(?:FourCC\(""|')(?<id>.{4})(?:""\)|'), (?<x>-?\d+(?:\.\d+)?), (?<y>-?\d+(?:\.\d+)?)")]
     private static partial Regex Made();
 
-    private static string NotOurs(PlacedPart part) => Texts.Get("script.partCut", ("part", part.Title));
+    private static Note NotOurs(PlacedPart part) => new(part, Texts.Get("script.partCut", ("part", part.Title)));
 
     // The placed things the script has variables for.
     private static HashSet<string> DeclaredThings(Script script) => script.Lines
@@ -154,7 +179,7 @@ public static partial class PlacedScript
 
     // The script with the changes in it. One that cannot be put in is left out, and so is one that would leave the script
     // using a name nothing declares.
-    private static Script Apply(Script old, List<Change> changes, TriggerCode? triggers, List<string> notes)
+    private static Script Apply(Script old, List<Change> changes, TriggerCode? triggers, List<Note> notes)
     {
         while (true)
         {
@@ -173,7 +198,8 @@ public static partial class PlacedScript
                 return script;
             }
 
-            notes.Add(Texts.Get("script.partUsed", ("part", changes[blamed].Part.Title), ("name", name)));
+            var part = changes[blamed].Part;
+            notes.Add(new Note(part, Texts.Get("script.partUsed", ("part", part.Title), ("name", name))));
             changes.RemoveAt(blamed);
         }
     }
@@ -241,7 +267,22 @@ public static partial class PlacedScript
             }
         }
 
-        return script.PutTriggers(triggers) ? null : Texts.Get("script.triggersCut");
+        if (!script.PutTriggers(triggers))
+        {
+            return Texts.Get("script.triggersCut");
+        }
+
+        foreach (var kind in new[] { UnitsPart.UnitKind, UnitsPart.ItemKind })
+        {
+            var declared = script.Variables(kind).Select(at => script.Lines[at]).ToList();
+            var kept = declared.FindAll(line => all.Contains(Script.NameIn(line)) || script.Uses(Script.NameIn(line)));
+            if (kept.Count < declared.Count)
+            {
+                script.PutVariables(kind, kept);
+            }
+        }
+
+        return null;
     }
 
     private static bool IsSet(Script script, string name) => script.Lines.Exists(line =>
@@ -309,4 +350,7 @@ public static partial class PlacedScript
 
     // A part to write: as the script has it, and as it is to be.
     private sealed record Change(PlacedPart Part, Content Made, Content Written);
+
+    // Why a part is not written.
+    private sealed record Note(PlacedPart Part, string Text);
 }

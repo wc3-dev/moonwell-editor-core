@@ -109,7 +109,7 @@ public sealed partial class TriggerEdits
         if (input.Initial.Length > 0 && !IsInitial(type, input.Initial))
         {
             throw new RefusedException(
-                TriggersError.BadValue, Texts.Get("trigger.badInitial", ("value", input.Initial), ("type", type.Title)));
+                TriggersError.BadTriggerValue, Texts.Get("trigger.badInitial", ("value", input.Initial), ("type", type.Title)));
         }
     }
 

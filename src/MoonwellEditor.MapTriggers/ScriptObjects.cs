@@ -12,15 +12,21 @@ internal sealed class ScriptObjects(ObjectsPart objects)
     private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string>?> _values = [];
 
     /// <summary>The objects as the map had them before a save, for one that changes them.</summary>
-    public static ScriptObjects Before(OpenMap map, GameData game, SaveFiles save)
+    /// <param name="map">The open map.</param>
+    /// <param name="game">The game's standard data.</param>
+    /// <param name="read">Gives a file as it was before the save.</param>
+    public static ScriptObjects Before(OpenMap map, GameData game, Func<string, byte[]?> read)
     {
-        var before = new OpenMap(new MapBefore(map.Store, save), opened => [new ObjectsPart(opened, game), opened.Strings]);
+        var before = new OpenMap(new MapBefore(map.Store, read), opened => [new ObjectsPart(opened, game), opened.Strings]);
         return new ScriptObjects(before.Part<ObjectsPart>());
     }
 
     /// <summary>The script's sources: some map files with these objects.</summary>
     public ScriptSources With(Func<string, byte[]?> read) => new(
-        read, Value, id => objects.Find(ObjectKind.Item, id) is { BaseId: not null });
+        read,
+        Value,
+        id => objects.Find(ObjectKind.Item, id) is { BaseId: not null },
+        id => objects.Find(ObjectKind.Destructable, id) != null);
 
     // An object's value of a field, at its first level. The field's first letter says whose it is.
     private string? Value(string id, string field)
@@ -44,13 +50,13 @@ internal sealed class ScriptObjects(ObjectsPart objects)
     }
 
     // The map as its files were before a save.
-    private sealed class MapBefore(IMapStore store, SaveFiles save) : IMapStore
+    private sealed class MapBefore(IMapStore store, Func<string, byte[]?> read) : IMapStore
     {
         public string Path => store.Path;
 
         public bool IsArchive => store.IsArchive;
 
-        public byte[]? Read(string name) => save.Before(name);
+        public byte[]? Read(string name) => read(name);
 
         public string? WriteProblem(string name) => null;
 

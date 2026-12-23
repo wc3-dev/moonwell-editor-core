@@ -97,7 +97,7 @@ public sealed class VariableEditTests
                 ("integer", "abc"), ("integer", "1.5"), ("real", "1e5"), ("boolean", "maybe"), ("unit", "someone"),
                 ("player", "Every02Seconds"), ("unitcode", "footman"),
             ],
-            each => Assert.Equal(TriggersError.BadValue, trial.Refused(edits => edits.AddVariable(
+            each => Assert.Equal(TriggersError.BadTriggerValue, trial.Refused(edits => edits.AddVariable(
                 new VariableInput("Wrong", each.Type, false, 1, each.Initial), trial.Category))));
 
         trial.AddVariable("A", "integer", "5");

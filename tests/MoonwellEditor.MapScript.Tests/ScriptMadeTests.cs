@@ -48,6 +48,22 @@ public sealed class ScriptMadeTests
         Assert.False(ScriptMade.Mark(doodad, doodad, Tree, None, _ => false));
     }
 
+    // Who edits the placed things does not hear of the marks a save sets, and a copy has its original's.
+    [Fact]
+    public void A_mark_the_file_does_not_have_and_nothing_asks_for_is_taken_away()
+    {
+        var before = Doodads(SmallMap.NewDestructable("LTlt", 1));
+        var now = Doodads(SmallMap.NewDestructable("LTlt", 1));
+        now.Doodads[0].State = DoodadState.NonSolidInvisible;
+        var copy = Doodads(SmallMap.NewDestructable("LTlt", 2));
+        copy.Doodads[0].State = DoodadState.WithZ;
+
+        Assert.True(ScriptMade.Mark(now, before, None, None, _ => true));
+        Assert.True(ScriptMade.Mark(copy, before, None, None, _ => true));
+        Assert.Equal(DoodadState.Normal, now.Doodads[0].State);
+        Assert.Equal(DoodadState.Normal | DoodadState.WithZ, copy.Doodads[0].State);
+    }
+
     private static MapDoodads Doodads(DoodadData doodad)
     {
         var doodads = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);

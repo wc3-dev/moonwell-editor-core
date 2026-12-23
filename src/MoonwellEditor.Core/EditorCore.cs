@@ -20,6 +20,7 @@ public sealed class EditorCore : IDisposable
     private readonly SettingsFolder _settings;
     private readonly GameAssets _assets;
     private readonly GameDataSubject _game;
+    private readonly GameFunctions _functions;
     private readonly MapSubject _map;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
@@ -32,6 +33,7 @@ public sealed class EditorCore : IDisposable
         _settings.GameFolderChanged += ChangeGame;
         _assets = new GameAssets(() => _map!.Current?.Store);
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
+        _functions = new GameFunctions(_game.Need, _assets.OfGame);
         _map = new MapSubject(PartsOf, host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
@@ -45,6 +47,7 @@ public sealed class EditorCore : IDisposable
             _map,
             new ObjectsSubject(_map),
             new TerrainSubject(_map, _assets),
+            new TriggersSubject(_map, _functions),
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -140,7 +143,10 @@ public sealed class EditorCore : IDisposable
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
-        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map), new TriggersPart(map, _game.Need())];
+    [
+        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map),
+        new TriggersPart(map, _game.Need(), _functions),
+    ];
 }
 
 /// <summary>What of the page's look the window shares.</summary>

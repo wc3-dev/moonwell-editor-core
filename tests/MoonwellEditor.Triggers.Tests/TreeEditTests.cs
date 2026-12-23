@@ -280,8 +280,8 @@ public sealed class TreeEditTests
         trial.Save();
 
         Assert.Equal(file, trial.File(MapCustomTextTriggers.FileName));
-        Assert.Equal(TriggersError.BadText, trial.Refused(edits => edits.SetCode(script, "a\0b")));
-        Assert.Equal(TriggersError.BadText, trial.Refused(edits => edits.SetCode(script, "\ud800")));
+        Assert.Equal(TriggersError.BadTriggerText, trial.Refused(edits => edits.SetCode(script, "a\0b")));
+        Assert.Equal(TriggersError.BadTriggerText, trial.Refused(edits => edits.SetCode(script, "\ud800")));
     }
 
     [InstallFact]

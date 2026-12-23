@@ -52,10 +52,13 @@ public sealed record TriggerState
     internal string? TypeOf(string name) =>
         Variables.FirstOrDefault(variable => variable.Name == name)?.Type ?? MapNames.TypeOf(name);
 
+    /// <summary>Whether all but the cards' places is the same in another state, so that both make the same script.</summary>
+    public bool SameTriggers(TriggerState other) => (this with { Places = other.Places }).DifferencesFrom(other) == 0;
+
     /// <summary>
     /// How many things are not the same in another state: items, the map's own script, and the cards' places as one.
     /// </summary>
-    internal int DifferencesFrom(TriggerState other)
+    public int DifferencesFrom(TriggerState other)
     {
         if (ReferenceEquals(this, other))
         {

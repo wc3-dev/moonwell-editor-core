@@ -7,7 +7,7 @@ public enum TriggersError
     NoCatalog,
 
     /// <summary>The map's triggers cannot be edited; the message says why.</summary>
-    ReadOnly,
+    TriggersReadOnly,
 
     /// <summary>The triggers have no such item, function or parameter, or the game no such function or value.</summary>
     NotThere,
@@ -19,10 +19,10 @@ public enum TriggersError
     NameTaken,
 
     /// <summary>A value the type does not take.</summary>
-    BadValue,
+    BadTriggerValue,
 
     /// <summary>Text a map file cannot hold.</summary>
-    BadText,
+    BadTriggerText,
 
     /// <summary>A place the item or function cannot go to.</summary>
     BadPlace,

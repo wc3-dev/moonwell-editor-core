@@ -31,8 +31,7 @@ internal static class SmallMap
         MapCameras.FileName => With(name, reader => reader.ReadMapCameras(), (writer, cameras) => writer.Write(cameras), cameras =>
             cameras.Cameras.Add(new Camera { Name = "Camera 000", TargetDistance = 1650f, AngleOfAttack = 304f, FieldOfView = 70f, FarClippingPlane = 5000f })),
         MapUnits.FileName => Units(units => units.Add(NewUnit("hpea", 0))),
-        _ => With(name, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads =>
-            doodads.Doodads.Add(NewDestructable("LTlt", 0, "ratf"))),
+        _ => Doodads(doodads => doodads.Add(NewDestructable("LTlt", 0, "ratf"))),
     };
 
     /// <summary>Its regions, changed.</summary>
@@ -42,6 +41,10 @@ internal static class SmallMap
     /// <summary>Its units and items, changed.</summary>
     public static byte[] Units(Action<List<UnitData>> change) => With(
         MapUnits.FileName, reader => reader.ReadMapUnits(), (writer, units) => writer.Write(units), units => change(units.Units));
+
+    /// <summary>Its doodads and destructables, changed.</summary>
+    public static byte[] Doodads(Action<List<DoodadData>> change) => With(
+        MapDoodads.FileName, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads => change(doodads.Doodads));
 
     /// <summary>A region round the middle of the map.</summary>
     public static Region NewRegion(string name) =>
@@ -86,10 +89,18 @@ internal static class SmallMap
         return destructable;
     }
 
+    /// <summary>Which destructables a file marks as the script's to make.</summary>
+    public static IEnumerable<bool> Marks(byte[] doodads)
+    {
+        using var reader = new BinaryReader(new MemoryStream(doodads));
+        return reader.ReadMapDoodads().Doodads.Select(ScriptMade.Is);
+    }
+
     /// <summary>A script after a save that changes one of the map's files.</summary>
     public static ScriptChange Save(string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null)
     {
-        ScriptSources Files(byte[] bytes) => new(name => name == file ? bytes : Store.Read(name), (_, _) => null, _ => false);
+        ScriptSources Files(byte[] bytes) =>
+            new(name => name == file ? bytes : Store.Read(name), (_, _) => null, _ => false, id => id == "LTlt");
 
         return PlacedScript.Write(
             script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);

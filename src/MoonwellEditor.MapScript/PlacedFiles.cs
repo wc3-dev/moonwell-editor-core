@@ -1,3 +1,4 @@
+using System.Text;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -13,7 +14,9 @@ namespace MoonwellEditor.MapScript;
 /// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none.
 /// </param>
 /// <param name="Custom">Whether an id is one of the map's custom items.</param>
-public sealed record ScriptSources(Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Custom);
+/// <param name="Destructable">Whether an id is a destructable's; a doodad is in the same file.</param>
+public sealed record ScriptSources(
+    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Custom, Func<string, bool> Destructable);
 
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
@@ -80,6 +83,38 @@ internal sealed class PlacedFiles
 
     /// <summary>Whether an id is one of the map's custom items.</summary>
     public bool Custom(string id) => _sources.Custom(id);
+
+    /// <summary>
+    /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when
+    /// they are right as they are, or War3Net would not write the rest of the file back as it was.
+    /// </summary>
+    public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore)
+    {
+        try
+        {
+            return Doodads is { } doodads
+                && Bytes(doodads).AsSpan().SequenceEqual(_sources.Read(MapDoodads.FileName))
+                && ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable)
+                    ? Bytes(doodads)
+                    : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw; the part that needs the file says so.
+            return null;
+        }
+
+        static byte[] Bytes(MapDoodads doodads)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write(doodads);
+            }
+
+            return stream.ToArray();
+        }
+    }
 
     private Lazy<T?> Parsed<T>(string name, Func<BinaryReader, T> read)
         where T : class => new(() =>

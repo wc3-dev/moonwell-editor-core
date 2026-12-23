@@ -24,7 +24,7 @@ internal static partial class ScriptText
         [.. Lines(text).Reverse().SkipWhile(line => line.Length == 0).Reverse()];
 
     /// <summary>A script as World Editor stores it; the one it had when only line ends differ, as a page has its own.</summary>
-    /// <exception cref="RefusedException"><see cref="TriggersError.BadText"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TriggersError.BadTriggerText"/>.</exception>
     public static string Stored(string script, string before)
     {
         var text = Text(script, Shown(before));
@@ -35,7 +35,7 @@ internal static partial class ScriptText
     /// A text with several lines as World Editor writes it, each line ending with a carriage return too; the one it had when
     /// only line ends differ.
     /// </summary>
-    /// <exception cref="RefusedException"><see cref="TriggersError.BadText"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TriggersError.BadTriggerText"/>.</exception>
     public static string Text(string text, string before)
     {
         Check(text);
@@ -44,7 +44,7 @@ internal static partial class ScriptText
     }
 
     /// <summary>Refuses a text that a map file cannot hold.</summary>
-    /// <exception cref="RefusedException"><see cref="TriggersError.BadText"/>.</exception>
+    /// <exception cref="RefusedException"><see cref="TriggersError.BadTriggerText"/>.</exception>
     public static void Check(string text)
     {
         try
@@ -59,7 +59,7 @@ internal static partial class ScriptText
         {
         }
 
-        throw new RefusedException(TriggersError.BadText, Texts.Get("error.badText"));
+        throw new RefusedException(TriggersError.BadTriggerText, Texts.Get("error.badText"));
     }
 
     [GeneratedRegex(@"\r\n|\r|\n")]

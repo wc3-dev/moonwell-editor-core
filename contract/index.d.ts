@@ -118,6 +118,40 @@ export type Bridge = {
     };
     errors: never;
   };
+  /** The open map's triggers. */
+  triggers: {
+    commands: {
+      add: { args: AddItemArgs; answer: number };
+      addFunction: { args: AddFunctionArgs; answer: string };
+      addVariable: { args: AddVariableArgs; answer: number };
+      cards: { args: CategoryArgs; answer: CardView[] };
+      catalog: { args: Record<string, never>; answer: CatalogView };
+      changeFunction: { args: ChangeFunctionArgs; answer: null };
+      choices: { args: FunctionArgs; answer: ParameterChoices };
+      copyFunction: { args: FunctionArgs; answer: null };
+      delete: { args: ItemArgs; answer: null };
+      deleteFunction: { args: FunctionArgs; answer: null };
+      enableFunction: { args: EnableFunctionArgs; answer: null };
+      move: { args: MoveItemArgs; answer: null };
+      moveFunction: { args: MoveFunctionArgs; answer: string };
+      pasteFunction: { args: PasteFunctionArgs; answer: string };
+      rename: { args: RenameItemArgs; answer: null };
+      setCode: { args: SetCodeArgs; answer: null };
+      setFolded: { args: SetFoldedArgs; answer: null };
+      setHeader: { args: SetHeaderArgs; answer: null };
+      setOptions: { args: SetOptionsArgs; answer: null };
+      setParameter: { args: SetParameterArgs; answer: null };
+      setPlaces: { args: SetPlacesArgs; answer: null };
+      setVariable: { args: SetVariableArgs; answer: null };
+      tree: { args: Record<string, never>; answer: TriggerTree };
+      trigger: { args: ItemArgs; answer: TriggerView };
+      variable: { args: ItemArgs; answer: VariableView };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: TriggersError;
+  };
 };
 
 /** Every code a message can be refused with. */
@@ -219,6 +253,34 @@ export type About = {
   browser: string | null;
 };
 
+/** A new function, with what the game fills in for it. */
+export type AddFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** Where it goes. */
+  place: FunctionPlace;
+  /** What it is. */
+  kind: FunctionKind;
+  /** Its name. */
+  name: string;
+};
+
+/** A new category, trigger, script or comment, which gets the first free name of its kind. */
+export type AddItemArgs = {
+  /** What it is. */
+  kind: TriggerItemKind;
+  /** The id of the category it goes into, after what is there. */
+  parent: number;
+};
+
+/** A new variable. */
+export type AddVariableArgs = {
+  /** The id of the category it goes into. */
+  parent: number;
+  /** What it is. */
+  variable: VariableInput;
+};
+
 /** What `map.ask` takes. */
 export type AskArgs = {
   /** True to ask for an archive, false for a folder. */
@@ -227,6 +289,18 @@ export type AskArgs = {
 
 /** What game file a field names. */
 export type AssetKind = "icon" | "model" | "texture";
+
+/** A block of a function that holds others: the actions an If does. */
+export type BlockView = {
+  /** Its number. */
+  branch: number;
+  /** Its title (Then - Actions). */
+  title: string;
+  /** What it holds: conditions or actions. */
+  kind: FunctionKind;
+  /** The functions in it. */
+  functions: FunctionView[];
+};
 
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
@@ -262,12 +336,84 @@ export type CameraMark = {
   localRoll: number;
 };
 
+/** Where a card is put. */
+export type CardMove = {
+  /** The item's id. */
+  id: number;
+  /** Its left edge. */
+  x: number;
+  /** Its top edge. */
+  y: number;
+};
+
+/** Where a card is on its category's grid. */
+export type CardPlace = {
+  /** Its left edge, in the grid's units. */
+  x: number;
+  /** Its top edge. */
+  y: number;
+  /** Whether it shows only its title bar. */
+  folded: boolean;
+};
+
+/** A card of a category's grid. */
+export type CardView = {
+  /** The item's id. */
+  id: number;
+  /** What it is. */
+  kind: TriggerItemKind;
+  /** Its name. */
+  name: string;
+  /** Where it is; null for one that was never moved, which the page places. */
+  place: CardPlace | null;
+  /** A trigger, script or comment; null for the other kinds. */
+  trigger: TriggerView | null;
+  /** A variable; null for the other kinds. */
+  variable: VariableView | null;
+  /** How many items a category has in it, at any depth; 0 for the other kinds. */
+  count: number;
+};
+
+/** What the page shows of the game's functions. */
+export type CatalogView = {
+  /** The categories. */
+  categories: FunctionCategory[];
+  /** The events, conditions and actions, each kind by their full titles. */
+  functions: FunctionEntry[];
+  /** The types a variable can have, in the order of World Editor's dialog. */
+  variableTypes: VariableType[];
+};
+
+/** A category, whose cards are on one grid. */
+export type CategoryArgs = {
+  /** Its id; the map's own for what is in no category. */
+  category: number;
+};
+
 /** One link of an object's chain. */
 export type ChainLink = {
   /** What the link is called (`Unit`, `Paladin`). */
   name: string;
   /** The object's id, or "" for a link that is not an object (the kind, a hero, a building). */
   id: string;
+};
+
+/** Another function in the place of one, with what the game fills in for it. What was in the old one goes. */
+export type ChangeFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The old one. */
+  path: string;
+  /** The new one's name. */
+  name: string;
+};
+
+/** One of the things a parameter can be set to. */
+export type Choice = {
+  /** What the map's file then has. */
+  value: string;
+  /** Its name. */
+  text: string;
 };
 
 /** One value of a ChoiceList. */
@@ -343,6 +489,16 @@ export type CurrentMap = {
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
 
+/** Whether a function counts. */
+export type EnableFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The function. */
+  path: string;
+  /** False to switch it off. */
+  enabled: boolean;
+};
+
 /** How an object file stores a field's value. */
 export type FieldStore = "int" | "real" | "unreal" | "string";
 
@@ -409,6 +565,75 @@ export type ForgetMapArgs = {
   path: string;
 };
 
+/** A function or a parameter of a trigger. */
+export type FunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** Where it is in the trigger. */
+  path: string;
+};
+
+/** A category of functions. */
+export type FunctionCategory = {
+  /** Its key in the game's file (`TC_UNIT`). */
+  key: string;
+  /** Its name. */
+  title: string;
+  /** Its icon's path in the game. */
+  icon: string;
+  /** False when World Editor leaves its name out of a function's title. */
+  shown: boolean;
+};
+
+/** A function a trigger can have. */
+export type FunctionEntry = {
+  /** Its name. */
+  name: string;
+  /** What it is. */
+  kind: FunctionKind;
+  /** Its category's key; empty for none. */
+  category: string;
+  /** Its title after its category's: Unit - Create Units Facing Angle. */
+  title: string;
+  /** Its sentence. */
+  sentence: SentencePart[];
+  /** World Editor's hint; empty for none. */
+  hint: string;
+};
+
+/** What a function of a trigger is. */
+export type FunctionKind = "event" | "condition" | "action" | "call";
+
+/** Where a function goes in a trigger. */
+export type FunctionPlace = {
+  /** The path of the function whose block it goes in; null for the trigger's own list. */
+  parent?: string | null;
+  /** The block's number; not looked at for the trigger's own list. */
+  branch?: number;
+  /** Its place among those of its kind there; null for the last. */
+  index?: number | null;
+};
+
+/** A function in a trigger. */
+export type FunctionView = {
+  /** Where it is in the trigger, for the messages about it. */
+  path: string;
+  /** Its name in the game's list. */
+  name: string;
+  /** What it is. */
+  kind: FunctionKind;
+  /** Its name in World Editor's lists. */
+  title: string;
+  /** Its category's key; empty for none. */
+  category: string;
+  /** False when it is switched off. */
+  enabled: boolean;
+  /** Its sentence. */
+  sentence: TextPart[];
+  /** Its blocks, for a function that holds others. */
+  blocks: BlockView[];
+};
+
 /** Why what needs the game's data is refused. */
 export type GameDataError = "gameDataMissing" | "gameDataLoading" | "gameDataFailed";
 
@@ -471,6 +696,12 @@ export type IconArgs = {
   path: string;
   /** The graphics mode it is shown in. */
   mode?: GraphicsMode;
+};
+
+/** An item of the tree. */
+export type ItemArgs = {
+  /** Its id. */
+  id: number;
 };
 
 /** What `settings.keep` takes, to remember for the next start. */
@@ -553,6 +784,9 @@ export type MapInfo = {
   problems: string[];
 };
 
+/** What a map's scripts are in. */
+export type MapLanguage = "jass" | "lua";
+
 /** The map's game data option, World Editor's Data Set and Data Version, and the tables the game reads under it (seen in the game, 2026-10-18). */
 export type MapOptions = {
   /** World Editor's name for the data set: Default, Custom or Melee. */
@@ -564,6 +798,9 @@ export type MapOptions = {
   /** The tables that decide which standard objects exist, named the same way. */
   objects: string;
 };
+
+/** What the user can point at on the map to fill a parameter. */
+export type MapPick = "unit" | "item" | "destructable" | "region" | "camera" | "point";
 
 /** A rectangle in the game's coordinates. */
 export type MapRect = {
@@ -598,6 +835,28 @@ export type ModeValue = {
   value: string;
   /** How World Editor shows the file that it is (FieldView.FileNames). */
   fileNames: string | null;
+};
+
+/** A function's new place. */
+export type MoveFunctionArgs = {
+  /** The id of the trigger it is in. */
+  trigger: number;
+  /** The function. */
+  path: string;
+  /** The id of the trigger it goes to, which can be the same. */
+  target: number;
+  /** Where it goes there, counted without itself. */
+  place: FunctionPlace;
+};
+
+/** An item's new place in the tree. */
+export type MoveItemArgs = {
+  /** Its id. */
+  id: number;
+  /** The id of the category it goes into. */
+  parent: number;
+  /** Its place among what is there, counted without itself. */
+  index: number;
 };
 
 /** A field's new value. */
@@ -661,12 +920,61 @@ export type OpenArgs = {
   discard?: boolean;
 };
 
+/** What a parameter can be set to. */
+export type ParameterChoices = {
+  /** The name of its type. */
+  type: string;
+  /** The values its type has names for. */
+  presets: Choice[];
+  /** The variables, and the things on the map. */
+  variables: Choice[];
+  /** The functions, by their titles. */
+  functions: Choice[];
+  /** Whether it takes a value that is typed in. */
+  value: boolean;
+  /** The kind of the object whose id that value is; null for any other value. */
+  object: Kind | null;
+  /** What a click on the map can give it; null for nothing. */
+  pick: MapPick | null;
+};
+
+/** What a parameter holds. */
+export type ParameterKind = "preset" | "variable" | "function" | "value" | "none";
+
+/** A parameter of a function. */
+export type ParameterView = {
+  /** Where it is in the trigger, for the messages about it. */
+  path: string;
+  /** What the sentence calls it (Time); empty for an array's index. */
+  name: string;
+  /** What it holds. */
+  kind: ParameterKind;
+  /** What the map's file has: a named value's key, a variable's or function's name, or what was typed. */
+  value: string;
+  /** What it holds, as shown. */
+  text: string;
+  /** A typed value as its box starts: not rounded, and a text of the strings file as that text. Else empty. */
+  typed: string;
+  /** The function it holds; null for the other kinds. */
+  function: FunctionView | null;
+  /** The index, when it holds an array; else null. */
+  index: ParameterView | null;
+};
+
 /** Where one subject's part of the open map stands. */
 export type PartState = {
   /** Goes up with every change to it, an undo's and a redo's too, and is never one a part had before, whatever map was open: a page that shows it reads it again when this is another one than it read. */
   version: number;
   /** How many of its things (objects) differ from the map as opened or last saved. */
   changes: number;
+};
+
+/** A place for the function that was copied. */
+export type PasteFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** Where it goes. */
+  place: FunctionPlace;
 };
 
 /** A thing placed on the map, as the view draws and picks it. */
@@ -759,6 +1067,14 @@ export type ReloadArgs = {
   discard?: boolean;
 };
 
+/** An item's new name. */
+export type RenameItemArgs = {
+  /** Its id. */
+  id: number;
+  /** The name. */
+  name: string;
+};
+
 /** What a save did. */
 export type SaveReport = {
   /** The files written, by name (`war3map.w3u`), in the order written; empty when none changed. */
@@ -839,6 +1155,14 @@ export type SceneLights = {
   waterSky: string;
 };
 
+/** A piece of a function's sentence: text, or the place of an argument. */
+export type SentencePart = {
+  /** The text, or the argument's name (`Time`). */
+  text: string;
+  /** The argument's number from 0; null for text. */
+  argument: number | null;
+};
+
 /** New values of an object's fields, set as one edit. */
 export type SetArgs = {
   /** The object's kind. */
@@ -847,6 +1171,66 @@ export type SetArgs = {
   id: string;
   /** The values. When one is refused, none is set. */
   values: NewValue[];
+};
+
+/** The new text of a script, or of a trigger that is text. */
+export type SetCodeArgs = {
+  /** Its id. */
+  id: number;
+  /** The text. */
+  code: string;
+};
+
+/** A card folded or unfolded. */
+export type SetFoldedArgs = {
+  /** Its item's id. */
+  id: number;
+  /** Whether it shows only its title bar. */
+  folded: boolean;
+  /** Where the grid's cards are: a card has to have a place to be folded. */
+  places: CardMove[];
+};
+
+/** The map's own script; what is left out stays. */
+export type SetHeaderArgs = {
+  /** The comment on it. */
+  comment?: string | null;
+  /** Its text. */
+  code?: string | null;
+};
+
+/** What changes about a trigger. */
+export type SetOptionsArgs = {
+  /** Its id. */
+  id: number;
+  /** What changes; what is left out stays. */
+  options: TriggerOptions;
+};
+
+/** A parameter's new value. */
+export type SetParameterArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The parameter. */
+  path: string;
+  /** What it holds now. */
+  kind: ParameterKind;
+  /** The key of a named value, the name of a variable or function, or what was typed. */
+  value: string;
+};
+
+/** Where cards were put. */
+export type SetPlacesArgs = {
+  /** The cards. */
+  places: CardMove[];
+};
+
+/** What a variable becomes. */
+export type SetVariableArgs = {
+  /** Its id. */
+  id: number;
+  /** All about it. */
+  variable: VariableInput;
 };
 
 /** A file that was saved or deleted, by the editor or another program. */
@@ -902,6 +1286,14 @@ export type TerrainTexture = {
   extended: boolean;
 };
 
+/** A piece of a sentence. */
+export type TextPart = {
+  /** The text shown. */
+  text: string;
+  /** The parameter it shows; null for text. */
+  parameter: ParameterView | null;
+};
+
 /** One of the user's own themes. */
 export type ThemeText = {
   /** Its place in the folder (`themes/name.json`). */
@@ -935,6 +1327,80 @@ export type TreeEntry = {
   hidden: boolean;
 };
 
+/** An item of the trigger tree. */
+export type TreeItem = {
+  /** Its id. */
+  id: number;
+  /** The id of the category it is in; null for the map itself. */
+  parent: number | null;
+  /** What it is. */
+  kind: TriggerItemKind;
+  /** Its name. */
+  name: string;
+  /** False for a trigger that is switched off. */
+  enabled: boolean;
+  /** Whether World Editor shows a category open. */
+  expanded: boolean;
+};
+
+/** What an item of the trigger tree is. */
+export type TriggerItemKind = "root" | "category" | "trigger" | "custom" | "script" | "comment" | "variable";
+
+/** What changes about a trigger; each left out stays as it is. */
+export type TriggerOptions = {
+  /** Whether it is enabled. */
+  enabled?: boolean | null;
+  /** Whether it is on when the game starts. */
+  initiallyOn?: boolean | null;
+  /** Whether a trigger that is text runs when the game starts. */
+  runOnInit?: boolean | null;
+  /** Its comment. */
+  description?: string | null;
+};
+
+/** The trigger editor's tree, and what else there is one of in a map. */
+export type TriggerTree = {
+  /** The map, then every item, each with the category it is in, in their order. */
+  items: TreeItem[];
+  /** Why the triggers cannot be edited; null when they can. */
+  problem: string | null;
+  /** The comment on the map's own script. */
+  headerComment: string;
+  /** The map's own script. */
+  headerCode: string;
+  /** What its scripts are in. */
+  language: MapLanguage;
+};
+
+/** A trigger, a script or a comment. */
+export type TriggerView = {
+  /** Its id. */
+  id: number;
+  /** What it is. */
+  kind: TriggerItemKind;
+  /** Its name. */
+  name: string;
+  /** Its comment. */
+  description: string;
+  /** Whether it is enabled. */
+  enabled: boolean;
+  /** Whether it is on when the game starts. */
+  initiallyOn: boolean;
+  /** Whether a trigger that is text runs when the game starts. */
+  runOnInit: boolean;
+  /** Its events. */
+  events: FunctionView[];
+  /** Its conditions. */
+  conditions: FunctionView[];
+  /** Its actions. */
+  actions: FunctionView[];
+  /** The text of a script, or of a trigger that is text; null for the other kinds. */
+  code: string | null;
+};
+
+/** Why a message about the map's triggers is refused. */
+export type TriggersError = "noCatalog" | "triggersReadOnly" | "notThere" | "badName" | "nameTaken" | "badTriggerValue" | "badTriggerText" | "badPlace";
+
 /** A unit's shadow image, the picture Classic lays flat on the ground under it (`ushu`, `ushx`, `ushy`, `ushw`, `ushh`, `ushr`). */
 export type UnitShadow = {
   /** The picture's path, `ReplaceableTextures\Shadows\Shadow.blp`. */
@@ -949,6 +1415,54 @@ export type UnitShadow = {
   height: number;
   /** Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1). */
   onWater: boolean;
+};
+
+/** What a variable is. */
+export type VariableInput = {
+  /** Its name: a letter, then letters, digits and `_`, which is not the last. */
+  name: string;
+  /** Its type's key. */
+  type: string;
+  /** Whether it is an array. */
+  isArray: boolean;
+  /** An array's size; not looked at for any other. */
+  size: number;
+  /** What it starts with, as the map's file has it; empty for what its type starts with. */
+  initial: string;
+};
+
+/** A type a variable can have. */
+export type VariableType = {
+  /** Its key. */
+  key: string;
+  /** Its name. */
+  title: string;
+  /** The values it has names for, which such a variable can start with. */
+  presets: Choice[];
+  /** Whether it can start with a value that is typed in. */
+  value: boolean;
+  /** The kind of the object whose id that value is; null for any other value. */
+  object: Kind | null;
+};
+
+/** A variable. */
+export type VariableView = {
+  /** Its id. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Its type's key. */
+  type: string;
+  /** Its type's name. */
+  typeTitle: string;
+  /** Whether it is an array. */
+  isArray: boolean;
+  /** An array's size. */
+  size: number;
+  /** What it starts with, as the map's file has it; empty for what its type starts with. */
+  initial: string;
+  /** That as shown. */
+  initialText: string;
 };
 
 /** How the map is to be shown. */

@@ -163,6 +163,21 @@ public sealed class PlacedScriptTests
     }
 
     [Fact]
+    public void A_unit_no_trigger_names_any_longer_loses_its_variable_unless_something_else_uses_it()
+    {
+        var file = SmallMap.First(MapUnits.FileName);
+        var placed = PlaceFirst(MapUnits.FileName);
+        var named = SmallMap.Save(placed, MapUnits.FileName, file, file, SmallMap.Code("gg_unit_hpea_0000")).Text!;
+        var used = named.Replace("function main()\r\n", "function main()\r\nprint(gg_unit_hpea_0000)\r\n", StringComparison.Ordinal);
+
+        Assert.Contains("gg_unit_hpea_0000 = nil\r\n", named);
+        Assert.Equal(
+            SmallMap.Save(placed, MapUnits.FileName, file, file, SmallMap.Code()).Text,
+            SmallMap.Save(named, MapUnits.FileName, file, file, SmallMap.Code()).Text);
+        Assert.Contains("gg_unit_hpea_0000 = nil\r\n", SmallMap.Save(used, MapUnits.FileName, file, file, SmallMap.Code()).Text);
+    }
+
+    [Fact]
     public void A_maps_triggers_can_all_go_again()
     {
         var file = SmallMap.File(MapUnits.FileName);
@@ -204,6 +219,58 @@ public sealed class PlacedScriptTests
         Assert.DoesNotContain("gg_unit_hfoo_0009", change.Text);
         Assert.Contains("function CreateAllUnits()", change.Text);
         Assert.Contains("function Trig_Kill_Actions()", change.Text);
+    }
+
+    [Fact]
+    public void A_destructable_is_made_by_the_script_while_a_trigger_names_it_and_by_the_game_again_after_that()
+    {
+        var file = SmallMap.Doodads(doodads => doodads.AddRange([SmallMap.NewDestructable("LTlt", 0), SmallMap.NewDestructable("LTlt", 1)]));
+
+        var named = SmallMap.Save(SmallMap.Script, MapDoodads.FileName, file, file, SmallMap.Code("gg_dest_LTlt_0001"));
+
+        Assert.Empty(named.Notes);
+        Assert.StartsWith("gg_trg_Kill = nil\r\ngg_dest_LTlt_0001 = nil\r\nfunction InitGlobals()\r\n", named.Text);
+        Assert.Single(Regex.Matches(named.Text!, @"gg_dest_\w+ = \w*CreateDestructable\w*\("));
+        Assert.Contains("\r\nCreateAllDestructables()\r\n", named.Text);
+        Assert.Equal([false, true], SmallMap.Marks(named.Doodads!));
+
+        var after = SmallMap.Save(named.Text!, MapDoodads.FileName, named.Doodads!, named.Doodads!, SmallMap.Code());
+
+        Assert.Empty(after.Notes);
+        Assert.DoesNotContain("Destructable", after.Text);
+        Assert.Equal(file, after.Doodads);
+    }
+
+    [Fact]
+    public void A_destructable_the_script_makes_already_needs_no_other_mark()
+    {
+        var file = SmallMap.Doodads(doodads => doodads.Add(SmallMap.NewDestructable("LTlt", 0)));
+        var named = SmallMap.Save(SmallMap.Script, MapDoodads.FileName, file, file, SmallMap.Code("gg_dest_LTlt_0000"));
+
+        var again = SmallMap.Save(named.Text!, MapDoodads.FileName, named.Doodads!, named.Doodads!, SmallMap.Code("gg_dest_LTlt_0000"));
+
+        Assert.Equal((null, null), (again.Text, again.Doodads));
+        Assert.Empty(again.Notes);
+    }
+
+    // Marked, it would be nowhere: neither the game nor the script would make it.
+    [Fact]
+    public void A_destructable_is_not_marked_when_the_script_cannot_make_it()
+    {
+        var before = SmallMap.First(MapDoodads.FileName);
+        var script = PlaceFirst(MapDoodads.FileName).Replace("SaveDyingWidget", "MyOwn", StringComparison.Ordinal);
+        var after = SmallMap.Doodads(doodads => doodads.AddRange(
+            [SmallMap.NewDestructable("LTlt", 0, "ratf"), SmallMap.NewDestructable("LTlt", 1)]));
+
+        var change = SmallMap.Save(script, MapDoodads.FileName, before, after, SmallMap.Code("gg_dest_LTlt_0001"));
+
+        Assert.Equal((null, null), (change.Text, change.Doodads));
+        Assert.Equal(
+            [
+                Texts.Get("script.partCut", ("part", Texts.Get("script.part.destructables"))),
+                Texts.Get("script.triggersKept", ("reason", Texts.Get("script.notMade", ("name", "gg_dest_LTlt_0001")))),
+            ],
+            change.Notes);
     }
 
     // The script after a save that puts the first thing in one of the map's files.

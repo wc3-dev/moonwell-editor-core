@@ -69,6 +69,14 @@ public sealed class OpenMap
     public byte[]? Read(string name) => _files.Read(name);
 
     /// <summary>
+    /// A map file as the map is now, with the edits of the part it belongs to (<see cref="IMapPart.Now"/>); null when the map
+    /// has none.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public byte[]? Now(string name) =>
+        Parts.Select(part => part.Now(name)).FirstOrDefault(bytes => bytes != null) ?? _files.Now(name).Bytes;
+
+    /// <summary>
     /// Makes an edit of <paramref name="part"/>, which adds its steps as it goes; one with no steps changed nothing and is
     /// not kept. When it throws, the steps it took so far are taken back: a refused edit changes nothing.
     /// </summary>

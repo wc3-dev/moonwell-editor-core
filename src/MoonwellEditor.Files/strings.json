@@ -126,6 +126,7 @@
   "script.failed": "The map was saved, but its script could not be written for what is on it: {reason}",
   "script.noEnd": "it does not say where \"{function}\" ends",
   "script.noFile": "the map has no {name}",
+  "script.none": "The triggers were saved, but the map has no {name}, so they are in no script.",
   "script.notMade": "it does not make {name} where the map places it",
   "script.part.cameraBounds": "camera bounds",
   "script.part.cameras": "cameras",

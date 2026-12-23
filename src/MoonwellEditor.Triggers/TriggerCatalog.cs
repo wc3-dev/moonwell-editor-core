@@ -70,12 +70,16 @@ public sealed partial class TriggerCatalog
         _named = Presets.ToLookup(preset => preset.Type, preset => new Choice(preset.Key, preset.Title));
         _types = Types.ToDictionary(type => type.Key);
         _scriptTypes = new Lazy<ScriptTypes>(() => ScriptTypes.Read(TextOf(@"scripts\common.j"), TextOf(@"scripts\Blizzard.j")));
+        View = ViewMaker.Catalog(this);
 
         string? TextOf(string path) => read(path) is { } bytes ? Encoding.UTF8.GetString(bytes) : null;
     }
 
     /// <summary>The categories of functions, in the game's order.</summary>
     public IReadOnlyList<FunctionCategory> Categories { get; }
+
+    /// <summary>What the page shows of it.</summary>
+    public CatalogView View { get; }
 
     /// <summary>The types, in the game's order, which is that of World Editor's Variables dialog.</summary>
     internal IReadOnlyList<CatalogType> Types { get; }

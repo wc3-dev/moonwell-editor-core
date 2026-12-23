@@ -322,6 +322,13 @@ internal sealed partial class Script
         return true;
     }
 
+    /// <summary>Whether anything after the globals has a name in it.</summary>
+    public bool Uses(string name)
+    {
+        var whole = new Regex($@"(?<!\w){Regex.Escape(name)}(?!\w)");
+        return Lines.Skip(GlobalsEnd).Any(whole.IsMatch);
+    }
+
     /// <summary>The first name of World Editor's in a line; "" for none.</summary>
     public static string NameIn(string line) => GeneratedName().Match(line).Value;
 

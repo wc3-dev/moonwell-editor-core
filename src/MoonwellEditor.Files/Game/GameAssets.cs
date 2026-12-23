@@ -93,6 +93,12 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
     }
 
     /// <summary>
+    /// A file of the game's own, whatever the map has at that path; null when there is no install or it has none. It is
+    /// Classic's, which has the files that are no graphics.
+    /// </summary>
+    public byte[]? OfGame(string path) => _files?.Read(path, GraphicsMode.Sd.Key());
+
+    /// <summary>
     /// The game's files that a field can name, as object data writes their paths: icons are the command and passive buttons
     /// (<c>ReplaceableTextures\CommandButtons\BTNPeasant.blp</c>), models every one but the portraits, which World Editor picks
     /// by the model (<c>units\human\Peasant\Peasant.mdl</c>). Empty while there is no install, and for other textures.

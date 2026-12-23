@@ -256,7 +256,7 @@ public sealed class FunctionEditTests
         var wait = trial.AddFunction(id, Action, "TriggerSleepAction") + "/p0";
 
         Assert.All(["soon", "1e5", "NaN", "Infinity", "-Infinity", " 2", ""], value => Assert.Equal(
-            TriggersError.BadValue, trial.Refused(edits => edits.SetParameter(id, wait, ParameterKind.Value, value))));
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, wait, ParameterKind.Value, value))));
         Assert.All(["1.5", "-2", ".5", "3."], value => trial.Set(id, wait, ParameterKind.Value, value));
     }
 

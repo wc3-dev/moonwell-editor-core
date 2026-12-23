@@ -1,11 +1,15 @@
 using System.Text;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using MoonwellEditor.Triggers;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.CodeAnalysis.Jass;
+using War3Net.Common.Extensions;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.MapTriggers.Tests;
@@ -16,37 +20,86 @@ namespace MoonwellEditor.MapTriggers.Tests;
 /// </summary>
 internal sealed class EditedMap : IDisposable
 {
+    private static readonly GameFunctions Functions = new(() => TestGame.Install, path => TestGame.Files.File(path, GraphicsMode.Sd));
+
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "maps", Guid.NewGuid().ToString("N"));
     private readonly Changes _changes = new();
-    private readonly string _path;
 
-    private EditedMap(string map)
+    private EditedMap(string name, Action<string> make)
     {
         Directory.CreateDirectory(_folder);
-        _path = Path.Combine(_folder, Path.GetFileName(map));
-        File.Copy(InstallMaps.PathOf(map), _path);
-        File.SetAttributes(_path, FileAttributes.Normal);
-        Map = Reopened();
+        Location = Path.Combine(_folder, name);
+        make(Location);
+        Map = Opened();
     }
+
+    /// <summary>The map's archive or folder.</summary>
+    public string Location { get; }
 
     /// <summary>The open map.</summary>
     public OpenMap Map { get; private set; }
+
+    /// <summary>Its triggers.</summary>
+    public TriggersPart Triggers => Map.Part<TriggersPart>();
 
     /// <summary>Whether its script is Lua.</summary>
     public bool Lua => ScriptName == "war3map.lua";
 
     /// <summary>Its script as it is on the disk, with plain line ends.</summary>
-    public string Script => Encoding.UTF8.GetString(MapStore.Open(_path).Read(ScriptName)!).Replace("\r\n", "\n", StringComparison.Ordinal);
+    public string Script => Encoding.UTF8.GetString(OnDisk(ScriptName)!).Replace("\r\n", "\n", StringComparison.Ordinal);
 
-    private string ScriptName => MapStore.Open(_path).Read("war3map.lua") != null ? "war3map.lua" : "war3map.j";
+    private string ScriptName => OnDisk("war3map.lua") != null ? "war3map.lua" : "war3map.j";
 
-    public static EditedMap Of(string map) => new(map);
+    /// <summary>A copy of a map of the install.</summary>
+    public static EditedMap Of(string map) => new(Path.GetFileName(map), path =>
+    {
+        File.Copy(InstallMaps.PathOf(map), path);
+        File.SetAttributes(path, FileAttributes.Normal);
+    });
+
+    /// <summary>A folder with a map of the install: its triggers, its JASS and what that is made from.</summary>
+    public static EditedMap Unpacked(string map) => new("map", path =>
+    {
+        var store = MapStore.Open(InstallMaps.PathOf(map));
+        Directory.CreateDirectory(path);
+        foreach (var name in (IEnumerable<string>)["war3map.j", "war3map.wts", .. TriggerDocument.SourceFiles, .. PlacedScript.SourceFiles])
+        {
+            if (store.Read(name) is { } bytes)
+            {
+                File.WriteAllBytes(Path.Combine(path, name), bytes);
+            }
+        }
+    });
+
+    /// <summary>A map as a test makes it at the path given.</summary>
+    public static EditedMap Made(string name, Action<string> make) => new(name, make);
+
+    /// <summary>A file as it is on the disk; null for none.</summary>
+    public byte[]? OnDisk(string name) => MapStore.Open(Location).Read(name);
+
+    /// <summary>The name in the script of a placed unit that has no variable yet, as no trigger names it.</summary>
+    public string FreeUnit()
+    {
+        using var reader = new BinaryReader(new MemoryStream(OnDisk(MapUnits.FileName)!));
+        var script = Script;
+        return reader.ReadMapUnits().Units
+            .Where(unit => unit.TypeId.ToRawcode() != "sloc" && !unit.IsItem())
+            .Select(unit => TriggerNames.Unit(unit.TypeId.ToRawcode(), unit.CreationNumber))
+            .First(name => !script.Contains(name, StringComparison.Ordinal));
+    }
+
+    /// <summary>Opens the map again, and drops what was not saved.</summary>
+    public void Reopen()
+    {
+        _changes.Files.Clear();
+        Map = Opened();
+    }
 
     /// <summary>Changes the file on the disk from outside, and opens the map again.</summary>
     public void Rewrite(Func<string, string> change)
     {
         Map.Store.Write([(ScriptName, Encoding.UTF8.GetBytes(change(Encoding.UTF8.GetString(Map.Store.Read(ScriptName)!))))]);
-        Map = Reopened();
+        Map = Opened();
     }
 
     public void Regions(Action<List<Region>> change) =>
@@ -83,8 +136,8 @@ internal sealed class EditedMap : IDisposable
         }
     }
 
-    private OpenMap Reopened() => new(MapStore.Open(_path), map =>
-        [new ObjectsPart(map, TestGame.Install), map.Strings, _changes, new TriggersPart(map, TestGame.Install)]);
+    private OpenMap Opened() => new(MapStore.Open(Location), map =>
+        [new ObjectsPart(map, TestGame.Install), map.Strings, _changes, new TriggersPart(map, TestGame.Install, Functions)]);
 
     private void Change<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
     {
@@ -108,6 +161,8 @@ internal sealed class EditedMap : IDisposable
         public string Name => "changes";
 
         public IReadOnlyList<string> Problems => [];
+
+        public byte[]? Now(string name) => Files.GetValueOrDefault(name);
 
         int IMapPart.Changes() => Files.Count;
 

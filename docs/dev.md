@@ -16,7 +16,7 @@ file is the list of what a module may use.
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
-| Map triggers | Ties the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Map script, Files |
+| Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -26,9 +26,9 @@ browser.
 
 ## A subject
 
-What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), the
-game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), and the window (`window`). Each is
-one class that derives from `Subject` in its own module, and lists
+What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), its
+triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), and the
+window (`window`). Each is one class that derives from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -81,6 +81,8 @@ user stays. A page that does not answer within three seconds is gone, and the wi
 - It changes what they hold inside `OpenMap.Do`, and adds each step it took with how to take it back. An edit that throws is
   taken back whole. There is one history for all parts.
 - `Changes()` counts what differs from the last save. An edit that was changed back leaves nothing unsaved.
+- `Now` gives one of its files with the edits that are not saved, for another part that shows something of it: the lists for a
+  trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
@@ -156,15 +158,22 @@ script.
   it is.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own.
-- A unit or an item has a variable only when a trigger names it, and a destructable is in the script only then or when it drops
-  items.
+- A unit or an item has a variable only while a trigger names it, and a destructable is in the script only then or when it
+  drops items.
+- **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
+  and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
+  mind them.
 
 `InstallScriptsTests` writes every part of the install's 273 maps and compares it with what World Editor wrote for them.
 `TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
 
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
-trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why.
+trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
+saved all the same.
+
+A folder's save that fails can leave the script ahead of its files. `TriggersPart` keeps what it was made from until a save has
+written everything, so the next one can take back an edit that was undone meanwhile.
 
 ## The triggers
 
@@ -180,6 +189,9 @@ War3Net would not write back to the same bytes are shown and never edited, and s
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
 - A thing on the map is named by what the script calls it (`gg_rct_Spawn_Point`). `IMapNames` tells the names the user gave.
+
+`TriggersPart` has the document of the open map, read when the page first asks for something of it, and `TriggersSubject` its
+messages. Each edit is one step to undo.
 
 `TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
 read a map's triggers at all.

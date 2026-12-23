@@ -117,13 +117,8 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                 ParameterTypes.ObjectOf(type.Key))),
         ]);
 
-    private string TitleOf(string type) => catalog.Type(type)?.Title ?? type;
-
-    // The name a type has for a value; null when it has none.
-    private string? Named(string type, string value) =>
-        catalog.Named(type).FirstOrDefault(choice => choice.Value == value)?.Text;
-
-    private VariableView? Variable(int id)
+    /// <summary>A variable; null when there is none of that id.</summary>
+    public VariableView? Variable(int id)
     {
         if (state.Variables.FirstOrDefault(each => each.Id == id) is not { } variable)
         {
@@ -141,6 +136,12 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             initial,
             Named(variable.Type, initial) ?? Literal(variable.Type, initial));
     }
+
+    private string TitleOf(string type) => catalog.Type(type)?.Title ?? type;
+
+    // The name a type has for a value; null when it has none.
+    private string? Named(string type, string value) =>
+        catalog.Named(type).FirstOrDefault(choice => choice.Value == value)?.Text;
 
     private FunctionView Function(TriggerFunction function, string path)
     {

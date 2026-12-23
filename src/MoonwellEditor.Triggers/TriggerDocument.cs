@@ -83,7 +83,7 @@ public sealed class TriggerDocument
     {
         if (Problem != null)
         {
-            throw new RefusedException(TriggersError.ReadOnly, Problem);
+            throw new RefusedException(TriggersError.TriggersReadOnly, Problem);
         }
 
         var edits = new TriggerEdits(State, _catalog, _copied);
@@ -117,6 +117,11 @@ public sealed class TriggerDocument
     /// <summary>A trigger, a script or a comment.</summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
     public TriggerView Trigger(int id, IMapNames names) => new ViewMaker(_catalog, State, names).Trigger(TriggerOf(id));
+
+    /// <summary>A variable.</summary>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
+    public VariableView Variable(int id, IMapNames names) =>
+        new ViewMaker(_catalog, State, names).Variable(id) ?? throw Found.Missing();
 
     /// <summary>What a parameter of a trigger can be set to.</summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
@@ -156,7 +161,7 @@ public sealed class TriggerDocument
             yield break;
         }
 
-        var edited = (State with { Places = _opened.Places }).DifferencesFrom(_opened) > 0;
+        var edited = !State.SameTriggers(_opened);
         if (edited || now(MapTriggers.FileName) != null)
         {
             yield return (MapTriggers.FileName, _files.Triggers(State));

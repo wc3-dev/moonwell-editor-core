@@ -16,16 +16,16 @@ public static class ScriptMade
     public static bool Is(DoodadData destructable) => (destructable.State & Standing) == 0;
 
     /// <summary>
-    /// Marks each destructable that drops items or that a trigger names, and takes the mark from one that did and no longer
-    /// does. One that is marked for a reason of its own keeps it.
+    /// Marks each destructable that drops items or that a trigger names, and takes the mark from any other. Only one that was
+    /// marked in the file before, for neither reason, keeps it.
     /// </summary>
-    /// <param name="now">The placed doodads and destructables as they are saved.</param>
+    /// <param name="now">The placed doodads and destructables as they are saved, with the marks they were edited with.</param>
     /// <param name="before">The same as they were last saved; null for none.</param>
-    /// <param name="named">The names of the placed things the triggers use.</param>
-    /// <param name="namedBefore">Those they used when they were last saved.</param>
+    /// <param name="named">The names of the placed things the script needs a variable for.</param>
+    /// <param name="namedBefore">Those it had one for when it was last saved.</param>
     /// <param name="isDestructable">Whether a type is a destructable's: the game always makes a doodad itself.</param>
     /// <returns>True when a mark changed.</returns>
-    public static bool Mark(
+    internal static bool Mark(
         MapDoodads now,
         MapDoodads? before,
         IReadOnlySet<string> named,
@@ -44,17 +44,17 @@ public static class ScriptMade
         {
             var name = NameOf(each);
             var made = ItemDrops.Any(each) || named.Contains(name);
-            var hadReason = namedBefore.Contains(name) || (was.TryGetValue(name, out var old) && ItemDrops.Any(old));
-            if (made == Is(each) || (!made && !hadReason) || !isDestructable(each.TypeId.ToRawcode()))
+            if (made != Is(each) && (made || !ForItself(name)) && isDestructable(each.TypeId.ToRawcode()))
             {
-                continue;
+                each.State = made ? each.State & ~Standing : each.State | DoodadState.Normal;
+                changed = true;
             }
-
-            each.State = made ? each.State & ~Standing : each.State | DoodadState.Normal;
-            changed = true;
         }
 
         return changed;
+
+        bool ForItself(string name) =>
+            was.TryGetValue(name, out var old) && Is(old) && !ItemDrops.Any(old) && !namedBefore.Contains(name);
     }
 
     /// <summary>A destructable's name in the script.</summary>
