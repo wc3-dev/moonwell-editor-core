@@ -13,7 +13,7 @@ file is the list of what a module may use.
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What the map's script and its terrain both go by: ground heights, the names of placed things | War3Net |
-| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
+| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
