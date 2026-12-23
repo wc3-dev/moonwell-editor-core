@@ -525,6 +525,32 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal((surface ? 256f - 89.6f : 0f) + above, thing.Z, 2);
     }
 
+    // Seen in 3.0.1 on a naga and a turtle in water 38 to 166 deep: they swim at its surface where the pathing has ships only,
+    // and walk on the ground below where it lets units walk, or nothing float.
+    [InstallTheory]
+    [InlineData("nmyr", PathingType.Walk | PathingType.Build, true)]
+    [InlineData("nmyr", PathingType.Build, false)]
+    [InlineData("nmyr", PathingType.Walk | PathingType.Build | PathingType.Water, false)]
+    [InlineData("hfoo", PathingType.Walk | PathingType.Build, false)]
+    public void A_naga_swims_where_only_ships_go(string type, PathingType cell, bool swims)
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(2, 2);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight) = (true, 1);
+        }
+
+        made.Put(terrain);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 8, Height = 8, Cells = [.. Enumerable.Repeat(cell, 64)] });
+        made.Put(Unit(type));
+
+        var thing = Assert.Single(made.Things());
+
+        Assert.Equal(swims ? 128f - 89.6f : 0f, thing.Z, 2);
+        Assert.Equal(swims ? "swim" : "", thing.Animation);
+    }
+
     // The ground climbs 64 in 128 to the east, 26.6 degrees. Seen in 3.0.1: a siege engine lies on a slope, a footman leans no
     // further than the 10 degrees of its type, and a town hall stands upright.
     [InstallTheory]

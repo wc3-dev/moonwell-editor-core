@@ -6,6 +6,7 @@ using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -21,7 +22,9 @@ namespace MoonwellEditor.Terrain;
 /// <param name="mode">The graphics mode the map is shown in.</param>
 /// <param name="grid">The map's ground; null without it, and things then stand at their files' heights.</param>
 /// <param name="tileset">The letter of the map's tileset; null without a ground.</param>
-internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, GraphicsMode mode, TerrainGrid? grid, string? tileset)
+/// <param name="pathing">Where units can walk and ships float; null for a map without the file.</param>
+internal sealed class PlacedThings(
+    ObjectsPart objects, IGameFiles game, GraphicsMode mode, TerrainGrid? grid, string? tileset, MapPathingMap? pathing)
 {
     private const string StartLocation = "sloc";
     private const int White = 0xFFFFFF;
@@ -170,8 +173,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Casts(look, "ushb", x, y);
         }
 
-        // What hovers, floats or flies does so over the water where there is some (seen in 3.0.1).
-        var water = !item && type?.Text("umvt") is "hover" or "float" or "fly" ? grid?.WaterAt(x, y) : null;
+        // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga,
+        // where only ships go, however deep it is there (seen in 3.0.1).
+        var moves = item ? null : type?.Text("umvt");
+        var water = moves is "hover" or "float" or "fly" || (moves == "amph" && OnlyShips(x, y)) ? grid?.WaterAt(x, y) : null;
+        var swims = moves == "amph" && water != null;
         var ground = water ?? (item ? grid?.GroundAt(x, y) : GroundOf(look, x, y)) ?? placed.Position.Z;
         var (pitch, roll) = item || water != null || look == null ? (0f, 0f) : LeanOf(look, x, y, placed.Rotation);
         return new PlacedThing(
@@ -196,7 +202,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             item ? _itemShadow.Value : look == null ? null : ShadowOf(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: item ? "" : AnimationOf(id, type, look),
+            Animation: item ? "" : AnimationOf(id, type, look, swims),
             Under: item || look == null ? null : UnderOf(look));
     }
 
@@ -211,13 +217,28 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
     // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
     // ancients do in the ground, where they stand at first, and for one that is what an ability of its own turns another type
     // into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all seen
-    // in 3.0.1).
-    private string AnimationOf(string id, TypeLook? type, TypeLook? look)
+    // in 3.0.1). "swim" is for one that swims.
+    private string AnimationOf(string id, TypeLook? type, TypeLook? look, bool swims)
     {
         var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
         var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(ability =>
             objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2" || Look(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id) == true;
-        return turned ? $"{words} alternate".TrimStart() : words;
+        return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
+    }
+
+    // Whether ships float at a point and nothing walks, as the map's pathing has it.
+    private bool OnlyShips(float x, float y)
+    {
+        if (grid == null || pathing == null)
+        {
+            return false;
+        }
+
+        var column = (int)MathF.Floor((x - grid.Left) / PathingRules.CellSize);
+        var row = (int)MathF.Floor((y - grid.Bottom) / PathingRules.CellSize);
+        var at = (row * (int)pathing.Width) + column;
+        return column >= 0 && column < pathing.Width && at >= 0 && at < pathing.Cells.Count
+            && ((int)pathing.Cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
     }
 
     // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of
