@@ -44,6 +44,8 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Do<FunctionArgs>("deleteFunction", args => Triggers.Edit(edits => edits.DeleteFunction(args.Trigger, args.Path))),
         Command.Do<SetParameterArgs>(
             "setParameter", args => Triggers.Edit(edits => edits.SetParameter(args.Trigger, args.Path, args.Kind, args.Value))),
+        Command.Do<SetPointArgs>(
+            "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y))),
 
         Command.Do<SetPlacesArgs>("setPlaces", args => Triggers.Edit(edits => edits.SetPlaces(args.Places))),
         Command.Do<SetFoldedArgs>("setFolded", args => Triggers.Edit(edits =>
@@ -150,6 +152,13 @@ public sealed record MoveFunctionArgs(int Trigger, string Path, int Target, Func
 /// <param name="Kind">What it holds now.</param>
 /// <param name="Value">The key of a named value, the name of a variable or function, or what was typed.</param>
 public sealed record SetParameterArgs(int Trigger, string Path, ParameterKind Kind, string Value);
+
+/// <summary>A point of the ground for a parameter that holds one.</summary>
+/// <param name="Trigger">The trigger's id.</param>
+/// <param name="Path">The parameter.</param>
+/// <param name="X">How far east the point is, in the game's coordinates.</param>
+/// <param name="Y">How far north.</param>
+public sealed record SetPointArgs(int Trigger, string Path, double X, double Y);
 
 /// <summary>Where cards were put.</summary>
 /// <param name="Places">The cards.</param>

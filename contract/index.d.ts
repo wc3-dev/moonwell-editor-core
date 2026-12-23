@@ -179,6 +179,7 @@ export type Bridge = {
       setOptions: { args: SetOptionsArgs; answer: null };
       setParameter: { args: SetParameterArgs; answer: null };
       setPlaces: { args: SetPlacesArgs; answer: null };
+      setPoint: { args: SetPointArgs; answer: null };
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
@@ -1785,6 +1786,18 @@ export type SetParameterArgs = {
 export type SetPlacesArgs = {
   /** The cards. */
   places: CardMove[];
+};
+
+/** A point of the ground for a parameter that holds one. */
+export type SetPointArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The parameter. */
+  path: string;
+  /** How far east the point is, in the game's coordinates. */
+  x: number;
+  /** How far north. */
+  y: number;
 };
 
 /** New properties for placed things. */

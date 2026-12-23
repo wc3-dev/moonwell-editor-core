@@ -249,6 +249,23 @@ public sealed class FunctionEditTests
     }
 
     [InstallFact]
+    public void A_point_of_the_ground_is_its_coordinates()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var create = trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+
+        trial.Edit(edits => edits.SetPoint(id, create + "/p3", 512.04, -1e6));
+
+        var point = trial.Parameters(id)[3];
+        Assert.Equal((ParameterKind.Function, "Location"), (point.Kind, point.Value));
+        Assert.Equal(["512.0", "-1000000.0"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
+
+        // Only for a parameter that takes a point.
+        Assert.Equal(TriggersError.NotThere, trial.Refused(edits => edits.SetPoint(id, create + "/p0", 0, 0)));
+    }
+
+    [InstallFact]
     public void A_number_is_only_what_the_script_can_write()
     {
         var trial = new Trial();

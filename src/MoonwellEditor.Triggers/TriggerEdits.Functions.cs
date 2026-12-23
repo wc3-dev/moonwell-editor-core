@@ -1,3 +1,4 @@
+using System.Globalization;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using War3Net.Build.Script;
@@ -87,6 +88,14 @@ public sealed partial class TriggerEdits
         {
             set.Parameters[1] = Functions.Nothing();
         }
+    }
+
+    /// <summary>Sets a parameter to a point of the ground, by the function that makes one of its coordinates.</summary>
+    public void SetPoint(int trigger, string path, double x, double y)
+    {
+        SetParameter(trigger, path, ParameterKind.Function, "Location");
+        SetParameter(trigger, $"{path}/p0", ParameterKind.Value, x.ToString("0.0", CultureInfo.InvariantCulture));
+        SetParameter(trigger, $"{path}/p1", ParameterKind.Value, y.ToString("0.0", CultureInfo.InvariantCulture));
     }
 
     private static string? PathOf(List<TriggerFunction> list, TriggerFunction function, string before = "")
