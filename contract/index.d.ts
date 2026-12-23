@@ -341,16 +341,26 @@ export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile";
 
 /** The map's fog, as its info has it. */
 export type MapFog = {
-  /** 0 linear, 1 exponential, 2 exponential squared. */
+  /** 0 linear, 1 exponential, 2 exponential squared, 3 by height, 4 and 5 the two exponential ones between the start and the end. */
   style: number;
   /** How far away it begins. */
   start: number;
-  /** How far away it hides everything. */
+  /** How far away it is at its thickest. */
   end: number;
   /** How dense it is, for the exponential styles. */
   density: number;
   /** Its colour, 0xRRGGBB. */
   color: number;
+  /** The height the fog by height begins at; it thickens downwards. */
+  heightStart: number;
+  /** The height from which down it is at its thickest. */
+  heightEnd: number;
+  /** How far away the linear fog that the one by height has with it begins. */
+  linearStart: number;
+  /** How far away that one is at its thickest. */
+  linearEnd: number;
+  /** How thick the fog gets at most, 0 to 1; Classic does not go by it. */
+  most: number;
 };
 
 /** The map that was opened or read again. */

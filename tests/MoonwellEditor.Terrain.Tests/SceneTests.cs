@@ -65,6 +65,28 @@ public sealed class SceneTests(ITestOutputHelper output)
         Assert.True(scene.FaintOutside);
     }
 
+    [Theory]
+    [InlineData(MapInfoFormatVersion.v31)]
+    [InlineData(MapInfoFormatVersion.v39)]
+    public void The_fog_by_height_and_its_limit_come_with_the_format_of_3_0(MapInfoFormatVersion format)
+    {
+        var fog = MapFog.Of(new MapInfo(format)
+        {
+            MapFlags = MapFlags.HasTerrainFog,
+            FogStyle = FogStyle.Height,
+            FogStartZ = 100,
+            FogEndZ = 2000,
+            FogHeightStart = 700,
+            FogHeightEnd = 200,
+            FogLinearStart = 1000,
+            FogLinearEnd = 6000,
+            FogMaxOpacity = 0.5f,
+        });
+
+        var before = new MapFog(3, 100, 2000, 0, 0);
+        Assert.Equal(format < MapInfoFormatVersion.v39 ? before : before with { HeightStart = 700, HeightEnd = 200, LinearStart = 1000, LinearEnd = 6000, Most = 0.5f }, fog);
+    }
+
     [InstallFact]
     public void Lost_Temples_scene_is_whole()
     {
