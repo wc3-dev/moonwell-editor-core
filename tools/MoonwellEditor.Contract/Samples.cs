@@ -29,6 +29,7 @@ public static class Samples
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
+            await page.Ask("gameData.choices");
             await Look();
             await page.Ask("objects.set", Life("lots"));
             await page.Ask("objects.set", Life("500"));
@@ -47,11 +48,14 @@ public static class Samples
             {
                 await page.Ask("objects.tree", new { kind = "unit" });
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
+                await page.Ask("objects.usedBy", new { kind = "unit", id = "hfoo" });
+                await page.Ask("objects.tree", new { kind = "ability" });
             }
         }),
         ["make-an-object"] = await Conversation(root, "we-heavy", null, async page =>
         {
             await Start(page);
+            await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Ask("gameData.choices");
@@ -60,19 +64,33 @@ public static class Samples
                 await page.Ask("objects.tree", new { kind });
             }
 
-            await page.Ask("objects.object", new { kind = "unit", id = "Hpal" });
-            await page.Ask("objects.usedBy", new { kind = "unit", id = "Hpal" });
+            var paladin = new { kind = "unit", id = "Hpal" };
+            await page.Ask("objects.object", paladin);
+            await page.Ask("objects.usedBy", paladin);
             await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
             await page.Ask("objects.usedBy", new { kind = "ability", id = "AHhb" });
-            await page.Ask("objects.nextId", new { kind = "unit", id = "Hpal" });
+            await page.Ask("objects.nextId", paladin);
             await page.Ask("objects.create", new { kind = "unit", baseId = "Hpal", id = "hfoo" });
             var made = new { kind = "unit", id = "H00X" };
             await page.Ask("objects.create", new { made.kind, baseId = "Hpal", made.id });
-            await page.Ask("objects.tree", new { made.kind });
-            await page.Ask("objects.object", made);
-            await page.Ask("objects.usedBy", made);
+            await Look();
             await page.Ask("objects.delete", made);
-            await page.Ask("objects.tree", new { made.kind });
+            await Look();
+
+            // The page asks for the object that shows, which is the other one just before and after the change.
+            async Task Look()
+            {
+                foreach (var kind in new[] { "unit", "ability", "upgrade" })
+                {
+                    await page.Ask("objects.tree", new { kind });
+                }
+
+                foreach (var hero in new[] { paladin, made })
+                {
+                    await page.Ask("objects.object", hero);
+                    await page.Ask("objects.usedBy", hero);
+                }
+            }
         }),
         ["look-at-a-map"] = await Conversation(root, "small-terrain", null, async page =>
         {
