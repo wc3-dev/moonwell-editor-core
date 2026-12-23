@@ -297,6 +297,48 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal((thing.ScaleX, thing.ScaleX), (thing.ScaleY, thing.ScaleZ));
     }
 
+    // Seen in 3.0.1 on a gate whose type is 0.9 at the least and at the most.
+    [InstallTheory]
+    [InlineData(DoodadState.Normal, 0.7f)]
+    [InlineData(DoodadState.Normal | DoodadState.WithZ, 0.7f)]
+    [InlineData(DoodadState.Normal | DoodadState.NonSolidVisible, 0.9f)]
+    public void A_destructable_is_as_large_as_the_file_says_but_for_one_made_like_a_doodad(DoodadState state, float expected)
+    {
+        using var made = new MadeMap();
+        var gate = Doodad("DTg1");
+        (gate.Scale, gate.State) = (new Vector3(0.7f), state);
+        made.Put(gate);
+
+        Assert.Equal(expected, Assert.Single(made.Things()).ScaleX, 4);
+    }
+
+    // Seen in 3.0.1 on crates, barrels, mushroom trees and gates, some and all of whose colours were changed. World Editor's
+    // script gives those it makes, which have neither of the state's first two flags, their type's whole tint.
+    [InstallTheory]
+    [InlineData(DoodadState.Normal, 0xFFFFFF)]
+    [InlineData(DoodadState.Normal | DoodadState.WithZ, 0xFFFFFF)]
+    [InlineData(DoodadState.Normal | DoodadState.NonSolidVisible, 0xC8FF96)]
+    [InlineData(DoodadState.NonSolidInvisible, 0xC8FF96)]
+    public void A_standard_destructable_has_no_tint_that_the_map_gives_only_in_part(DoodadState state, int expected)
+    {
+        using var made = new MadeMap(fixture: "we-3.0");
+        foreach (var type in new[] { "GTsh", "B000" })
+        {
+            made.Objects.Set(ObjectKind.Destructable, type, "bvcr", 0, "200");
+            made.Objects.Set(ObjectKind.Destructable, type, "bvcb", 0, "150");
+        }
+
+        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
+        tree.State = custom.State = state;
+        made.Put(tree, custom);
+
+        Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
+
+        made.Objects.Set(ObjectKind.Destructable, "GTsh", "bvcg", 0, "250");
+
+        Assert.Equal(0xC8FA96, made.Things()[0].Tint);
+    }
+
     // Measured in 3.0.1: a pathing texture 2 cells across (a brazier's) puts the doodad in the middle of a 64 square, one
     // of 4 (a rock's) on its corner, whichever is nearest; a doodad without one stands where the file says (a rug).
     [InstallTheory]
@@ -423,6 +465,24 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Put(rock, high, crate);
 
         Assert.Equal([128f, 300f, 128f], made.Things().Select(thing => thing.Z));
+    }
+
+    // Seen in 3.0.1 on maps with trees on blight.
+    [InstallTheory]
+    [InlineData("LTlt", GraphicsMode.Sd, @"ReplaceableTextures\LordaeronTree\LordaeronSummerTree")]
+    [InlineData("LTlt", GraphicsMode.De, @"ReplaceableTextures\LordaeronTree\LordaeronSummerTree")]
+    [InlineData("NTtw", GraphicsMode.De, @"ReplaceableTextures\NorthrendTree\NorthTree")]
+    public void A_tree_on_blight_has_its_texture_for_it(string type, GraphicsMode mode, string texture)
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(3, 3);
+        terrain.At(1, 1).IsBlighted = true;
+        made.Put(terrain);
+        var (on, off) = (Doodad(type), Doodad(type));
+        (on.Position, off.Position) = (new Vector3(128, 128, 0), new Vector3(192, 128, 0));
+        made.Put(on, off);
+
+        Assert.Equal([texture + "Blight", texture], made.Things(mode).Select(thing => thing.Texture));
     }
 
     // Seen in 3.0.1 in deep water: ships, hovering units and lily pads at its surface, flyers as high above it as above

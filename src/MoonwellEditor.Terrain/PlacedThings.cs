@@ -86,6 +86,8 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         var type = Look(kind, id);
         var look = Look(kind, skin) ?? type;
         var prefix = destructable ? "b" : "d";
+        // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
+        var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
         // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27).
         var turned = look?.Number(prefix + "fxr", -1f) ?? -1f;
         var facing = turned >= 0 ? turned * MathF.PI / 180f : placed.Rotation;
@@ -103,8 +105,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             var swapped = MathF.Abs(MathF.Cos(facing)) > MathF.Abs(MathF.Sin(facing));
             var (across, up) = swapped ? (cells.Height, cells.Width) : (cells.Width, cells.Height);
 
-            var nearest = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
-            (x, y) = nearest ? (Nearest(x, across), Nearest(y, up)) : (OnGrid(x, across), OnGrid(y, up));
+            (x, y) = plain ? (Nearest(x, across), Nearest(y, up)) : (OnGrid(x, across), OnGrid(y, up));
         }
 
         // The file's height counts only with the state's flag for it (seen in 3.0.1).
@@ -118,10 +119,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Casts(look, "bshd", x, y);
         }
 
-        // The file's scale kept between the type's least and most, times its default scale in the mode (measured in 3.0.1).
+        // A doodad's scale is the file's kept between the type's least and most, times its default scale in the mode, and a
+        // destructable's the file's (measured in 3.0.1).
         var size = look?.Number(prefix + "des", 1f) ?? 1f;
         var (least, most) = (look?.Number(prefix + "mis", 0f) ?? 0f, look?.Number(prefix + "mas", float.MaxValue) ?? float.MaxValue);
-        float Sized(float scale) => MathF.Max(MathF.Min(scale, most), least) * size;
+        float Sized(float scale) => plain ? MathF.Max(MathF.Min(scale, most), least) * size : scale;
 
         return new PlacedThing(
             number,
@@ -137,11 +139,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Sized(placed.Scale.Y),
             Sized(placed.Scale.Z),
             ModelOf(look, prefix, placed.Variation),
-            destructable && look?.Text("btxf") is { Length: > 0 } texture ? texture : null,
+            destructable ? TextureOf(look, x, y) : null,
             (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
             -1,
             destructable
-                ? TypeLook.TintOf(look, "bvcr", "bvcg", "bvcb")
+                ? TintOf(look, whole: plain || !placed.State.HasFlag(DoodadState.Normal))
                 : TypeLook.TintOf(look, "dvr1", "dvg1", "dvb1", placed.Variation + 1),
             placed.Variation,
             Dead: dead,
@@ -269,6 +271,27 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         }
 
         return found;
+    }
+
+    // A destructable's tint, its type's. Of a standard type the game takes one that the map changes in part for none, except for
+    // those made like doodads and those that the script makes, which have neither of the state's first two flags: World Editor
+    // writes the whole tint there (seen in 3.0.1).
+    private static int TintOf(TypeLook? look, bool whole) =>
+        !whole && look?.ChangedInPart("bvcr", "bvcg", "bvcb") == true ? White : TypeLook.TintOf(look, "bvcr", "bvcg", "bvcb");
+
+    // The texture a destructable's type gives its model: on blight the one of that name for it, where there is one, as for most
+    // trees (seen in 3.0.1).
+    private string? TextureOf(TypeLook? look, float x, float y)
+    {
+        if (look?.Text("btxf") is not { Length: > 0 } texture)
+        {
+            return null;
+        }
+
+        var blighted = Path.ChangeExtension(texture, null) + "Blight";
+        return grid?.BlightedAt(x, y) == true && game.Has(TerrainTextures.HdOrClassic(game, blighted, mode, tileset), mode, tileset)
+            ? blighted
+            : texture;
     }
 
     // Notes the shadow a type casts on the ground, by the field that names its picture.
