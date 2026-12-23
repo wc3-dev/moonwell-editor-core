@@ -129,9 +129,8 @@ public sealed class EditorCoreTests
     public async Task A_folder_without_the_game_says_so_and_another_can_be_chosen()
     {
         using var files = TempMap.Of("we-3.0");
-        using var page = new Page(new EditorHost
+        using var page = new Page(Page.OfInstall with
         {
-            CacheFolder = Page.OfExport.CacheFolder,
             GameFolder = files.Folder,
             Dialogs = new Answers(files.Root),
         });
@@ -235,7 +234,8 @@ public sealed class EditorCoreTests
         using var page = new Page();
         var subjects = page.Core.Subjects;
 
-        Assert.Equal(["gameData", "assets", "map", "objects", "terrain"], subjects.Select(subject => subject.Name));
+        Assert.Equal(
+            ["settings", "window", "gameData", "assets", "map", "objects", "terrain"], subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
             .SelectMany(type => Enum.GetNames(type))

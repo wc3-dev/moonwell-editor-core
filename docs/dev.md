@@ -8,13 +8,14 @@ file is the list of what a module may use.
 | Module | What it is | Uses |
 |---|---|---|
 | Bridge | The form of a message, and running messages in order | Nothing |
+| Settings | The `.moonwell` folder: settings, hotkeys, themes, what the editor remembers | Nothing |
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What the map's script and its terrain both go by: ground heights, the names of placed things | War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
-| Core | Lists the subjects. The app and the development host use this one | All of them |
+| Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
 
@@ -24,7 +25,8 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), the
-game's data (`gameData`), pictures and models (`assets`). Each is one class that derives from `Subject` in its own module, and lists
+game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), and the window (`window`). Each is
+one class that derives from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<SetArgs, ObjectView>("set", ...)` is `objects.set` on the wire;
 - **events**, what it tells the page on its own;
@@ -38,6 +40,35 @@ game's data (`gameData`), pictures and models (`assets`). Each is one class that
 A command runs on a background thread, never on the window's. The commands of the subjects that touch the map run one at a time,
 in the order they came; each other subject has a line of its own (`Subject.TouchesMap`). So the code of a subject needs no
 locks, and the page no queue.
+
+## The settings
+
+`SettingsFolder` is the user's `.moonwell` folder: `settings.json`, `hotkeys.json`, `state.json`, the user's `themes\` and the
+`schemas\` of all these.
+
+- **The page reads and edits the texts.** `settings.files` gives them as they are, `settings.write` takes one whole. So comments
+  and order stay, and what a setting means is written once, on the page. The core only looks up the few keys it needs before
+  there is a page, or without one (`SettingsRules`).
+- **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
+  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
+- **`state.json` is the editor's own.** The page keeps one value of it at a time (`settings.keep`). The core reads the file
+  again before each change, so two editors keep each other's values.
+
+The folder's formats are public: keys are added, never renamed or taken away.
+
+A program must say which folder it uses (`EditorHost.SettingsFolder`), so that a test never writes to the user's own. The
+variable `MOONWELL_EDITOR_HOME` names another one for the programs that use the user's.
+
+## The window
+
+The page draws the title bar, so it works the window through the core: a program hands over an `IWindow`, and the subject
+`window` passes on what the page asks of it. The development host has none.
+
+The window starts in the colours of the last theme, and shows the page once that says it has painted (`window.painted`).
+
+The window closes only when the page says so. It tells the page that the user wants it to (`window.closing`). The page answers
+`window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
+user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
 
 ## The open map
 

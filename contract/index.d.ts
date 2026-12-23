@@ -2,6 +2,45 @@
 
 /** Each subject's messages. On the wire a message is named by both: `objects.tree`. */
 export type Bridge = {
+  /** The user's settings, hotkeys and themes, and what the editor remembers. The page reads and edits the files' texts itself, as it keeps their comments. */
+  settings: {
+    commands: {
+      files: { args: Record<string, never>; answer: SettingsFiles };
+      forgetMap: { args: ForgetMapArgs; answer: RecentMap[] };
+      keep: { args: KeepArgs; answer: null };
+      recentMaps: { args: Record<string, never>; answer: RecentMap[] };
+      show: { args: ShowArgs; answer: null };
+      write: { args: WriteArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: {
+      changed: SettingsChange;
+    };
+    files: Record<never, never>;
+    errors: SettingsError;
+  };
+  /** The window the page shows in, whose title bar the page draws, and the program it is of. In a browser there is no window: its state is null, and the page asks nothing of it. */
+  window: {
+    commands: {
+      about: { args: Record<string, never>; answer: About };
+      close: { args: Record<string, never>; answer: null };
+      closeNow: { args: Record<string, never>; answer: null };
+      colors: { args: WindowColors; answer: null };
+      hold: { args: Record<string, never>; answer: null };
+      maximize: { args: Record<string, never>; answer: null };
+      minimize: { args: Record<string, never>; answer: null };
+      painted: { args: Record<string, never>; answer: null };
+      scale: { args: ScaleArgs; answer: null };
+      state: { args: Record<string, never>; answer: WindowState | null };
+    };
+    tells: Record<never, never>;
+    events: {
+      changed: WindowState;
+      closing: Record<string, never>;
+    };
+    files: Record<never, never>;
+    errors: never;
+  };
   /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. */
   gameData: {
     commands: {
@@ -76,6 +115,30 @@ export type Bridge = {
 /** Every code a message can be refused with. */
 export type ErrorCode = MessageError | Bridge[keyof Bridge]["errors"];
 
+/** What the page and the core both know of the files in the `.moonwell` folder. */
+export declare const settingsRules: {
+  /** The files the page may write, by their place in the folder: a name is letters, digits, spaces, dots, dashes and underscores, so it cannot leave its folder. It is a regular expression that means the same in C# and JavaScript. */
+  readonly writable: string;
+  /** In `settings.json`, the Warcraft III folder; missing or null for the install found. */
+  readonly gameFolder: string;
+  /** In `settings.json`, whether the last map opens at start. */
+  readonly reopenLastMap: string;
+  /** In `settings.json`, the size of the whole page in percent, one of SettingsRules.Scales. */
+  readonly scale: string;
+  /** The sizes the page can have, in percent. */
+  readonly scales: readonly number[];
+  /** The size it has when none is chosen. */
+  readonly defaultScale: number;
+  /** In `state.json`, the theme the page showed last, `{ id, scheme, vars }`. Its `vars` are the page's CSS variables, two of which the window takes at the next start. */
+  readonly lastTheme: string;
+  /** The variable of WindowColors.Gutter. */
+  readonly gutterVariable: string;
+  /** The variable of WindowColors.Border. */
+  readonly borderVariable: string;
+  /** The colours of the default theme, for the first start. */
+  readonly defaultColors: WindowColors;
+};
+
 /** What both sides know about the game's players. A player is given by a number from 0, for player 1. */
 export declare const playerRules: {
   /** The colours of players 1 to 24, 0xRRGGBB, as the game's own maps have them on their minimaps and, within a step, its team colour pictures. */
@@ -128,6 +191,18 @@ export declare const pathingRules: {
   readonly notBuildable: number;
   /** Ships cannot float here. */
   readonly notFloatable: number;
+};
+
+/** The program's version and the versions of what it runs on. */
+export type About = {
+  /** The program's. */
+  version: string;
+  /** Of the Moonwell packages it reads the game with. */
+  moonwell: string;
+  /** Of .NET. */
+  dotNet: string;
+  /** Of the WebView2 that shows the page; null when it is not known. */
+  browser: string | null;
 };
 
 /** What `map.ask` takes. */
@@ -263,6 +338,12 @@ export type FileArgs = {
   tileset?: string | null;
 };
 
+/** What `settings.forgetMap` takes. */
+export type ForgetMapArgs = {
+  /** The map's path, as `settings.recentMaps` gave it. */
+  path: string;
+};
+
 /** Why what needs the game's data is refused. */
 export type GameDataError = "gameDataMissing" | "gameDataLoading" | "gameDataFailed";
 
@@ -327,6 +408,14 @@ export type IconArgs = {
   mode?: GraphicsMode;
 };
 
+/** What `settings.keep` takes, to remember for the next start. */
+export type KeepArgs = {
+  /** The key in `state.json`. */
+  key: string;
+  /** Its new value. */
+  value: unknown;
+};
+
 export type Kind = "unit" | "item" | "destructable" | "doodad" | "ability" | "buff" | "upgrade";
 
 /** A kind of object. */
@@ -383,8 +472,24 @@ export type MapInfo = {
   archive: boolean;
   /** The map's name from its info file (Scenario > Map Properties); null when it has none. */
   title: string | null;
+  /** True for a Frozen Throne map, false for a Reign of Chaos one; null when its info file does not say. */
+  expansion: boolean | null;
+  /** Its game data option; null when its info file does not say. */
+  options: MapOptions | null;
   /** What was wrong with its files. */
   problems: string[];
+};
+
+/** The map's game data option, World Editor's Data Set and Data Version, and the tables the game reads under it (seen in the game, 2026-10-18). */
+export type MapOptions = {
+  /** World Editor's name for the data set: Default, Custom or Melee. */
+  dataSet: string;
+  /** World Editor's name for the data version: Reign of Chaos, Frozen Throne or Forsaken Kingdom. */
+  dataVersion: string;
+  /** The tables the game takes the standard values from: `base`, `custom_v0`, `custom_v1` or `melee_v0`. */
+  values: string;
+  /** The tables that decide which standard objects exist, named the same way. */
+  objects: string;
 };
 
 /** A rectangle in the game's coordinates. */
@@ -513,6 +618,14 @@ export type PlacedThing = {
   under: GroundPicture | null;
 };
 
+/** A map that was opened lately. */
+export type RecentMap = {
+  /** The map folder's or the archive file's path. */
+  path: string;
+  /** Whether it is still there. */
+  found: boolean;
+};
+
 /** A region, as the view draws and picks it. */
 export type RegionMark = {
   /** Its name. */
@@ -551,6 +664,12 @@ export type SaveReport = {
   backup: string;
   /** What the user should know about a save that worked; empty for nothing. */
   note: string;
+};
+
+/** What `window.scale` takes. */
+export type ScaleArgs = {
+  /** The size of the whole page, one of SettingsRules.Scales. */
+  percent: number;
 };
 
 /** What the map view draws in a graphics mode, but for the placed things (`terrain.things`) and the ground's corners and tiles, which go as bytes. */
@@ -631,6 +750,33 @@ export type SetArgs = {
   value: string;
 };
 
+/** A file that was saved or deleted, by the editor or another program. */
+export type SettingsChange = {
+  /** Its place in the folder: `settings.json`, `hotkeys.json` or `themes/name.json`. */
+  file: string;
+  /** Its text now; null when it was deleted. */
+  text: string | null;
+};
+
+/** Why a message about the settings is refused. */
+export type SettingsError = "settingsFile";
+
+/** The files of the `.moonwell` folder, as the page starts from them. */
+export type SettingsFiles = {
+  /** The folder's path. */
+  folder: string;
+  /** The text of `settings.json`; null when it is not there or unreadable. */
+  settings: string | null;
+  /** The text of `hotkeys.json`; null when it is not there or unreadable. */
+  hotkeys: string | null;
+  /** The text of `state.json`; null when it is not there or unreadable. */
+  state: string | null;
+  /** The user's own themes. */
+  themes: ThemeText[];
+  /** The files that are there but could not be read, by their place in the folder. */
+  unreadable: string[];
+};
+
 /** The models the game lays along the water's shore, particle emitters all. */
 export type ShoreLook = {
   /** The model for a tile the shore runs straight through (`shoreSFile`). */
@@ -641,6 +787,12 @@ export type ShoreLook = {
   outside: string;
 };
 
+/** What `settings.show` takes. */
+export type ShowArgs = {
+  /** The place in the folder to open in the program the computer has for it: `themes`, or a file the page may write; null for the folder itself. */
+  place?: string | null;
+};
+
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
   /** Its id in `TerrainArt\Terrain.slk`, `Ldrt`; `blight` for the blight. */
@@ -649,6 +801,14 @@ export type TerrainTexture = {
   path: string;
   /** Whether the sheet is twice as wide as it is high: 8 by 4 pieces, the right half variations. */
   extended: boolean;
+};
+
+/** One of the user's own themes. */
+export type ThemeText = {
+  /** Its place in the folder (`themes/name.json`). */
+  file: string;
+  /** The file's text. */
+  text: string;
 };
 
 /** What kind of thing is placed. */
@@ -722,4 +882,26 @@ export type WaterLook = {
   hd: HdWater | null;
   /** The map's water colour, which tints those four, 0xAARRGGBB; white without one. */
   tint: number;
+};
+
+/** The colours the window has from the page's theme, each `#rrggbb`. */
+export type WindowColors = {
+  /** What is between the page's panels: the window's background until the page has painted. */
+  gutter: string;
+  /** The panels' border, for the window's frame. */
+  border: string;
+};
+
+/** How the window is. */
+export type WindowState = {
+  /** Whether it is maximized. */
+  maximized: boolean;
+};
+
+/** What `settings.write` takes. */
+export type WriteArgs = {
+  /** The file's place in the folder, one of SettingsRules.Writable. */
+  file: string;
+  /** Its new text. */
+  text: string;
 };

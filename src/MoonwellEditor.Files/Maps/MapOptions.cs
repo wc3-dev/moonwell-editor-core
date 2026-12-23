@@ -5,8 +5,8 @@ using War3Net.Build.Info;
 namespace MoonwellEditor.Files;
 
 /// <summary>
-/// The map's game data option, World Editor's Data Set and Data Version, and the tables the game reads under it (see
-/// docs/game-facts.md in wc3-cs, "Object data", seen 10-18).
+/// The map's game data option, World Editor's Data Set and Data Version, and the tables the game reads under it (seen in the
+/// game, 2026-10-18).
 /// </summary>
 /// <param name="DataSet">World Editor's name for the data set: Default, Custom or Melee.</param>
 /// <param name="DataVersion">World Editor's name for the data version: Reign of Chaos, Frozen Throne or Forsaken Kingdom.</param>

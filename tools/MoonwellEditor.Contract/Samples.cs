@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Core;
 
 namespace MoonwellEditor.Contract;
@@ -13,15 +14,18 @@ public static class Samples
     /// <summary>The path the samples' map has, wherever it was when they were recorded.</summary>
     private const string MapPath = @"C:\Maps\Sample";
 
+    // The same for the settings, and for a map that was opened once and is gone.
+    private const string SettingsPath = @"C:\Users\name\.moonwell";
+    private const string GoneMap = @"C:\Maps\Gone.w3x";
+
     /// <summary>Each conversation's text by its name.</summary>
     /// <param name="root">The repository's folder.</param>
     public static async Task<IReadOnlyDictionary<string, string>> Record(string root) => new Dictionary<string, string>
     {
-        ["edit-a-unit"] = await Conversation(root, "we-heavy", async page =>
+        ["start"] = await Conversation(root, "we-heavy", "settings", Start),
+        ["edit-a-unit"] = await Conversation(root, "we-heavy", null, async page =>
         {
-            await page.Ask("gameData.state");
-            await page.Ask("map.current");
-            await page.Ask("map.startup");
+            await Start(page);
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
@@ -45,16 +49,26 @@ public static class Samples
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
             }
         }),
-        ["look-at-a-map"] = await Conversation(root, "small-terrain", async page =>
+        ["look-at-a-map"] = await Conversation(root, "small-terrain", null, async page =>
         {
-            await page.Ask("gameData.state");
-            await page.Ask("map.current");
-            await page.Ask("map.startup");
+            await Start(page);
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Load("/terrain/pathing", "");
         }),
     };
+
+    // What a page asks before anything is open.
+    private static async Task Start(Page page)
+    {
+        await page.Ask("settings.files");
+        await page.Ask("window.state");
+        await page.Ask("window.about");
+        await page.Ask("gameData.state");
+        await page.Ask("map.current");
+        await page.Ask("settings.recentMaps");
+        await page.Ask("map.startup");
+    }
 
     // What the page a map opens on asks.
     private static async Task LookAtTheMap(Page page)
@@ -64,22 +78,48 @@ public static class Samples
         await page.Ask("terrain.things", new { mode = "de" });
     }
 
-    private static async Task<string> Conversation(string root, string fixture, Func<Page, Task> talk)
+    // The settings are a copy of a fixture's, or none at all.
+    private static async Task<string> Conversation(string root, string fixture, string? settings, Func<Page, Task> talk)
     {
         var fixtures = Path.Combine(root, "tests", "fixtures");
         var folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Contract", Guid.NewGuid().ToString("N"));
         var map = Path.Combine(folder, "Sample");
+        var home = Path.Combine(folder, ".moonwell");
         Directory.CreateDirectory(map);
         try
         {
+            if (settings != null)
+            {
+                Directory.CreateDirectory(Path.Combine(home, "themes"));
+                foreach (var file in new[] { "settings.json", "hotkeys.json", "themes/mine.json" })
+                {
+                    File.Copy(Path.Combine(fixtures, settings, file), Path.Combine(home, file));
+                }
+
+                var state = JsonSerializer.Serialize(new { recentMaps = new[] { map, GoneMap } });
+                File.WriteAllText(Path.Combine(home, "state.json"), state);
+            }
+
             foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, fixture)))
             {
                 File.Copy(file, Path.Combine(map, Path.GetFileName(file)));
             }
 
             var export = Path.Combine(fixtures, "mini-export", "war3.w3mod");
-            using var core = new EditorCore(new EditorHost { CacheFolder = folder, GameExport = export });
-            var page = new Page(core, map, export);
+            using var core = new EditorCore(new EditorHost
+            {
+                SettingsFolder = home,
+                CacheFolder = folder,
+                GameExport = export,
+                Version = "0.1.0",
+                Browser = "143.0.3650.80",
+            });
+            var page = new Page(core, map, new Dictionary<string, string>
+            {
+                [map] = MapPath,
+                [home] = SettingsPath,
+                [export] = @"C:\Warcraft III",
+            });
             core.Told += page.Hear;
             await core.Start();
             await talk(page);
@@ -92,7 +132,10 @@ public static class Samples
     }
 
     /// <summary>The page's end of a conversation, which writes down both.</summary>
-    private sealed class Page(EditorCore core, string map, string export)
+    /// <param name="core">The core.</param>
+    /// <param name="map">The real path of the samples' map.</param>
+    /// <param name="paths">The path to write in place of each real one.</param>
+    private sealed class Page(EditorCore core, string map, IReadOnlyDictionary<string, string> paths)
     {
         private readonly List<string> _lines = [];
 
@@ -133,11 +176,15 @@ public static class Samples
         /// <summary>One line for each message, in the order they came, with nothing of this computer in them.</summary>
         public string Text()
         {
-            var text = string.Join(",\n", _lines.Select(line => "  " + JsonNode.Parse(line)!.ToJsonString()))
-                .Replace(Json(map), Json(MapPath))
-                .Replace(Json(export), Json(@"C:\Warcraft III"));
-            text = System.Text.RegularExpressions.Regex.Replace(
-                text, @"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}", "2026-12-23 12-00-00");
+            var text = string.Join(",\n", _lines.Select(line => "  " + JsonNode.Parse(line)!.ToJsonString()));
+            foreach (var (real, path) in paths)
+            {
+                // A file's text that is JSON itself has it written twice over.
+                text = text.Replace(Json(Json(real)), Json(Json(path))).Replace(Json(real), Json(path));
+            }
+
+            text = Regex.Replace(text, @"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}", "2026-12-23 12-00-00");
+            text = Regex.Replace(text, "(?<=\"dotNet\":\")[^\"]+", "10.0.1");
             return $"[\n{text}\n]\n";
         }
 
