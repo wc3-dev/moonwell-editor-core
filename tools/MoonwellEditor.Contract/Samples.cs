@@ -24,6 +24,7 @@ public static class Samples
             await page.Ask("map.startup");
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
             await Look();
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "lots" });
             await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "500" });
@@ -50,12 +51,18 @@ public static class Samples
             await page.Ask("map.current");
             await page.Ask("map.startup");
             await page.Ask("map.open", new { path = MapPath, discard = false });
-            await page.Ask("terrain.scene", new { mode = "de" });
-            await page.Load("/terrain/ground", "?number=1");
-            await page.Ask("terrain.things", new { mode = "de" });
+            await LookAtTheMap(page);
             await page.Load("/terrain/pathing", "");
         }),
     };
+
+    // What the page a map opens on asks.
+    private static async Task LookAtTheMap(Page page)
+    {
+        await page.Ask("terrain.scene", new { mode = "de" });
+        await page.Load("/terrain/ground", "?number=1");
+        await page.Ask("terrain.things", new { mode = "de" });
+    }
 
     private static async Task<string> Conversation(string root, string fixture, Func<Page, Task> talk)
     {
