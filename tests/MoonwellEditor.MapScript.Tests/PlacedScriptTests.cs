@@ -76,37 +76,7 @@ public sealed class PlacedScriptTests
                 .Split("\r\n").Where(line => line.Length > 0 && line != "end" && !line.StartsWith("local ", StringComparison.Ordinal))));
     }
 
-    // As World Editor writes them (3.0.1, 2026-12-24).
-    [Fact]
-    public void A_random_item_is_chosen_by_its_class_only_where_the_map_sorts_items_into_classes()
-    {
-        var units = SmallMap.Units(units =>
-        {
-            units.Add(SmallMap.NewUnit("ngna", 3));
-            units[^1].ItemTableSets.Add(new RandomItemSet
-            {
-                Items =
-                {
-                    new RandomItemSetItem { ItemId = "YkI1".FromRawcode(), Chance = 50 }, new RandomItemSetItem { ItemId = "YYI2".FromRawcode(), Chance = 30 },
-                    new RandomItemSetItem { ItemId = "YpI/".FromRawcode(), Chance = 20 }, // equipment of any level
-                },
-            });
-        });
-
-        string Written(bool classes) => SmallMap.Save(
-            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, info: SmallMap.Info(info => Sort(info, classes))).Text!;
-
-        var sorted = Written(classes: true);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_POWERUP, 1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 50)\r\n", sorted);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_ANY, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 30)\r\n", sorted);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_EQUIPMENT, -1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 20)\r\n", sorted);
-        var unsorted = Written(classes: false);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItem(1), 50)\r\n", unsorted);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItem(2), 30)\r\n", unsorted);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItem(-1), 20)\r\n", unsorted);
-    }
-
-    // Likewise. The number of a placed item's class is one more than in the name of a random item that is dropped.
+    // As World Editor writes it (3.0.1, 2026-12-24). The number of a placed item's class is one more than in the name of a random item that is dropped.
     [Theory]
     [InlineData(0, "ANY")]
     [InlineData(1, "PERMANENT")]
@@ -303,7 +273,6 @@ public sealed class PlacedScriptTests
         Assert.Contains($"FourCC(\"hfoo\"))\r\nIssueImmediateOrder(u, \"{expected}\")\r\n", script);
     }
 
-    // As World Editor writes it (3.0.1, 2026-12-24).
     [Theory]
     [InlineData("1", "7", -1, "7")]
     [InlineData("1", "7", 4, "4")]
@@ -326,25 +295,37 @@ public sealed class PlacedScriptTests
         Assert.Equal(expected == null ? "end" : $"BlzSetItemColor(i, ConvertPlayerColor({expected}))", after);
     }
 
+    // Seen in all 22 maps known with such items, from World Editor's first beta to 3.0.1.
     [Theory]
-    [InlineData(6127, "ChooseRandomItemEx(ITEM_TYPE_PERMANENT, 2)")]
-    [InlineData(6140, "ChooseRandomItemExWithFilter(ITEM_TYPE_PERMANENT, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
-    public void A_random_item_of_a_class_is_chosen_with_filters_since_World_Editor_2_0_4(int editor, string expected)
+    [InlineData(true, 6127, "YiI2", "ChooseRandomItemEx(ITEM_TYPE_PERMANENT, 2)")]
+    [InlineData(true, 6127, "YYI2", "ChooseRandomItemEx(ITEM_TYPE_ANY, 2)")]
+    [InlineData(true, 6140, "YiI2", "ChooseRandomItemExWithFilter(ITEM_TYPE_PERMANENT, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
+    [InlineData(true, 7003, "YYI2", "ChooseRandomItemExWithFilter(ITEM_TYPE_ANY, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
+    [InlineData(true, 7003, "YpI/", "ChooseRandomItemExWithFilter(ITEM_TYPE_EQUIPMENT, -1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")] // any level
+    [InlineData(false, 6071, "YYI2", "ChooseRandomItem(2)")]
+    [InlineData(false, 7003, "YYI2", "ChooseRandomItem(2)")]
+    public void A_random_item_is_chosen_by_its_class_on_a_map_that_uses_the_classes(bool classes, int editor, string item, string expected)
     {
         var info = SmallMap.Info(info =>
         {
-            Sort(info, classes: true);
             info.EditorVersion = (EditorVersion)editor;
+            info.MapFlags = classes
+                ? info.MapFlags | MapFlags.UseItemClassificationSystem
+                : info.MapFlags & ~MapFlags.UseItemClassificationSystem;
         });
         var units = SmallMap.Units(units =>
         {
             units.Add(SmallMap.NewUnit("hpea", 0));
-            units[^1].ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "YiI2".FromRawcode(), Chance = 100 } } });
+            units[^1].ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = item.FromRawcode(), Chance = 100 } } });
         });
 
-        var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, info: info).Text;
+        var change = SmallMap.Save(
+            SmallMap.Script,
+            new() { [MapInfo.FileName] = info, [MapUnits.FileName] = SmallMap.File(MapUnits.FileName) },
+            new() { [MapInfo.FileName] = info, [MapUnits.FileName] = units });
 
-        Assert.Contains($"\r\nRandomDistReset()\r\nRandomDistAddItem({expected}, 100)\r\n", script);
+        Assert.Empty(change.Notes);
+        Assert.Contains($"\r\nRandomDistReset()\r\nRandomDistAddItem({expected}, 100)\r\n", change.Text);
     }
 
     // As in one of a hundred that World Editor wrote before 1.31.

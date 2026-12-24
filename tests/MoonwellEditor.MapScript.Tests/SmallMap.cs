@@ -130,18 +130,13 @@ internal static class SmallMap
         byte[]? info = null,
         IReadOnlyList<string>? fields = null)
     {
-        Dictionary<string, byte[]> Files(byte[] bytes)
-        {
-            var files = info == null ? new Dictionary<string, byte[]>() : new() { [MapInfo.FileName] = info };
-            files[file] = bytes;
-            return files;
-        }
-
-        return Save(script, Files(before), Files(after), triggers, fields);
+        Dictionary<string, byte[]> With(byte[] bytes) =>
+            info == null ? new() { [file] = bytes } : new() { [MapInfo.FileName] = info, [file] = bytes };
+        return Save(script, With(before), With(after), triggers, fields);
     }
 
     /// <summary>A script after a save that changes some of the map's files.</summary>
-    /// <inheritdoc cref="Save(string, string, byte[], byte[], TriggerCode?, byte[]?, IReadOnlyList{string}?)"/>
+    /// <inheritdoc cref="Save(string, string, byte[], byte[], TriggerCode?, byte[], IReadOnlyList{string})"/>
     public static ScriptChange Save(
         string script,
         Dictionary<string, byte[]> before,
@@ -152,10 +147,8 @@ internal static class SmallMap
         string? Field(string id, string field) =>
             fields?.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2]
                 is { Length: > 0 } value ? value : null;
-        ScriptSources Files(Dictionary<string, byte[]> files) => new(name => files.GetValueOrDefault(name) ?? Store.Read(name), Field, id => id == "LTlt")
-        {
-            BaseOf = id => Field(id, "base"),
-        };
+        ScriptSources Files(Dictionary<string, byte[]> files) =>
+            new(name => files.GetValueOrDefault(name) ?? Store.Read(name), Field, id => id == "LTlt") { BaseOf = id => Field(id, "base") };
 
         return PlacedScript.Write(
             script, Files(before), Files(after), after.Keys.Where(name => after[name] != before[name]).ToHashSet(), triggers);
