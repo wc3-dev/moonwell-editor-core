@@ -88,6 +88,9 @@ internal static class ThingEdits
     /// <summary>A degree in radians.</summary>
     public const float Degree = MathF.PI / 180f;
 
+    // What a file says of a thing that is in no group.
+    private const uint NoGroup = uint.MaxValue;
+
     /// <summary>Places things, and gives their numbers.</summary>
     public static IReadOnlyList<int> Place(TerrainEdit edit, PlaceArgs args)
     {
@@ -124,6 +127,8 @@ internal static class ThingEdits
                 Scale = Sized(new Vector3(spot.ScaleX, spot.ScaleY, spot.ScaleZ)),
                 State = DoodadState.Normal,
                 Life = kind == ThingKind.Destructable ? (byte)100 : byte.MaxValue,
+                GroupId = NoGroup,
+                Unk1 = -1, // as World Editor writes it for every doodad of the install's maps; what it stands for is not known
             }
             : NewUnit(kind, owner);
         thing.TypeId = thing.SkinId = typeId.FromRawcode();
@@ -284,8 +289,9 @@ internal static class ThingEdits
             Scale = Vector3.One,
             Flags = 2,
             OwnerId = kind == ThingKind.Item ? PlayerRules.NeutralPassive : owner,
+            GroupId = NoGroup,
             HP = -1,
-            MP = unit ? -1 : 0,
+            MP = -1,
             GoldAmount = unit ? 12500 : 0,
             TargetAcquisition = unit ? -1 : 0,
             HeroLevel = unit ? 1 : 0,

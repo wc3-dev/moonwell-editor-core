@@ -1,4 +1,7 @@
 using System.Text;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.Terrain.Tests;
 
@@ -36,6 +39,27 @@ public sealed class TerrainFilesTests
         Assert.Empty(files.Problems);
     }
 
+    [Theory]
+    [InlineData(1, 31, false)]
+    [InlineData(1, 32, true)]
+    [InlineData(3, 0, true)]
+    public void What_is_placed_first_has_a_skin_in_a_map_of_1_32_or_later(int major, int minor, bool skins)
+    {
+        using var reader = new BinaryReader(File.OpenRead(Fixtures.PathOf("small-terrain/war3map.w3i")));
+        var info = reader.ReadMapInfo();
+        info.GameVersion = new Version(major, minor, 0, 0);
+        var empty = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, useNewFormat: false);
+
+        var files = TerrainFiles.Read(new Store(new()
+        {
+            [MapInfo.FileName] = Bytes(writer => writer.Write(info)),
+            [MapDoodads.FileName] = Bytes(writer => writer.Write(empty)),
+        }));
+
+        Assert.Equal((skins, skins), (files.Skins, files.Doodads!.UseNewFormat));
+        Assert.True(TerrainFiles.Read(new Store([])).Skins);
+    }
+
     [Fact]
     public void An_unreadable_file_is_a_problem()
     {
@@ -55,6 +79,17 @@ public sealed class TerrainFilesTests
         Assert.Null(files.Units);
         Assert.Contains("war3mapUnits.doo", Assert.Single(files.Problems));
         Assert.NotNull(files.Shadows);
+    }
+
+    private static byte[] Bytes(Action<BinaryWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream))
+        {
+            write(writer);
+        }
+
+        return stream.ToArray();
     }
 
     // A map with these files; one that is null cannot be read. Nothing may write to it.

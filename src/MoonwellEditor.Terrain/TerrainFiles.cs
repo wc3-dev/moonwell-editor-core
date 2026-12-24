@@ -47,6 +47,12 @@ internal sealed record TerrainFiles(
         MapDoodads.FileName, MapUnits.FileName, MapRegions.FileName, MapCameras.FileName,
     ];
 
+    /// <summary>
+    /// Whether what is placed has a skin in the map's files, as it has since 1.32: the game goes by the version the map's info
+    /// names. A list that holds nothing does not say so itself.
+    /// </summary>
+    public bool Skins => HaveSkins(Info);
+
     /// <summary>What is wrong with the files, for the user.</summary>
     public IReadOnlyList<string> Problems => [.. Unreadable.Values];
 
@@ -61,13 +67,26 @@ internal sealed record TerrainFiles(
             bytes[name] = Try(name, () => store.Read(name));
         }
 
+        var info = Parse(MapInfo.FileName, reader => reader.ReadMapInfo());
+        var doodads = Parse(MapDoodads.FileName, reader => reader.ReadMapDoodads());
+        var units = Parse(MapUnits.FileName, reader => reader.ReadMapUnits());
+        if (doodads is { Doodads.Count: 0 })
+        {
+            doodads.UseNewFormat = HaveSkins(info);
+        }
+
+        if (units is { Units.Count: 0 })
+        {
+            units.UseNewFormat = HaveSkins(info);
+        }
+
         return new TerrainFiles(
             Parse(MapEnvironment.FileName, reader => reader.ReadMapEnvironment()),
-            Parse(MapDoodads.FileName, reader => reader.ReadMapDoodads()),
-            Parse(MapUnits.FileName, reader => reader.ReadMapUnits()),
+            doodads,
+            units,
             Parse(MapRegions.FileName, reader => reader.ReadMapRegions()),
             Parse(MapCameras.FileName, reader => reader.ReadMapCameras()),
-            Parse(MapInfo.FileName, reader => reader.ReadMapInfo()),
+            info,
             Parse(MapPathingMap.FileName, reader => reader.ReadMapPathingMap()),
             bytes[ShadowsName],
             bytes,
@@ -95,4 +114,6 @@ internal sealed record TerrainFiles(
             }
         }
     }
+
+    private static bool HaveSkins(MapInfo? info) => info == null || info.GameVersion >= new Version(1, 32);
 }

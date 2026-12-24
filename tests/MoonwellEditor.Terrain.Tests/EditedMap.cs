@@ -3,15 +3,21 @@ using War3Net.Build.Environment;
 
 namespace MoonwellEditor.Terrain.Tests;
 
-/// <summary>A copy of a map of the install, which a test edits and saves.</summary>
+/// <summary>A copy of a map, which a test edits and saves.</summary>
 internal sealed class EditedMap : IDisposable
 {
     private readonly TempMap _copy;
 
+    /// <param name="map">A map of the install (<see cref="InstallMaps"/>).</param>
     public EditedMap(string map)
+        : this(TempMap.OfInstall(map))
     {
-        _copy = TempMap.OfInstall(map);
-        Map = MadeMap.Open(MapStore.Open(_copy.Map), TestGame.Install, TestGame.Files);
+    }
+
+    private EditedMap(TempMap copy)
+    {
+        _copy = copy;
+        Map = MadeMap.Open(MapStore.Open(copy.Map), TestGame.Install, TestGame.Files);
     }
 
     public OpenMap Map { get; }
@@ -25,6 +31,9 @@ internal sealed class EditedMap : IDisposable
     public byte[] Cells => Ground.Cells!;
 
     public bool Dirty => Map.State().Dirty;
+
+    /// <summary>A copy of a fixture's archive (<c>we-heavy-archive/ObjectEditorTest.w3x</c>).</summary>
+    public static EditedMap OfFixture(string archive) => new(TempMap.OfArchive(archive));
 
     public TerrainTile Corner(int column, int row) => Ground.Terrain.TerrainTiles[(row * Ground.Columns) + column];
 

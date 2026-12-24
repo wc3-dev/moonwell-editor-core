@@ -99,13 +99,13 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         TerrainFiles.MinimapName => state.Minimap?.Picture,
         MapPreviewIcons.FileName => state.Minimap?.Marks,
         MapDoodads.FileName => Bytes(
-            files.Doodads ?? new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true),
+            files.Doodads ?? new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
             file => file.Doodads,
             state.Things.All.Values.OfType<DoodadData>(),
             name,
             (writer, file) => writer.Write(file)),
         MapUnits.FileName => Bytes(
-            files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true),
+            files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
             file => file.Units,
             state.Things.All.Values.OfType<UnitData>(),
             name,

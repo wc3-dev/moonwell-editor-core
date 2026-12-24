@@ -80,6 +80,29 @@ public sealed class ThingEditsTests
     }
 
     [InstallFact]
+    public void The_first_things_of_a_map_are_written_as_World_Editor_writes_them()
+    {
+        // A map World Editor made, whose list of doodads holds nothing and so does not say how one is written.
+        using var map = EditedMap.OfFixture("we-heavy-archive/ObjectEditorTest.w3x");
+
+        map.Place(ThingKind.Destructable, "LTlt", 0, 0);
+        map.Place(ThingKind.Doodad, "ZPsh", 256, 0);
+        map.Place(ThingKind.Unit, "hfoo", 0, 256);
+        map.Place(ThingKind.Item, "ratf", 256, 256);
+        map.Map.Save();
+
+        var doodads = map.Saved("war3map.doo", reader => reader.ReadMapDoodads());
+        Assert.True(doodads.UseNewFormat);
+        Assert.Equal(["LTlt", "ZPsh"], doodads.Doodads.Select(doodad => doodad.TypeId.ToRawcode()));
+        Assert.All(doodads.Doodads, doodad => Assert.Equal(
+            (doodad.TypeId, uint.MaxValue, -1), (doodad.SkinId, doodad.GroupId, doodad.Unk1)));
+        var units = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units;
+        Assert.Equal(["sloc", "hfoo", "ratf"], units.Select(unit => unit.TypeId.ToRawcode()));
+        Assert.All(units, unit => Assert.Equal(
+            (unit.TypeId, uint.MaxValue, -1, -1), (unit.SkinId, unit.GroupId, unit.HP, unit.MP)));
+    }
+
+    [InstallFact]
     public void Things_follow_the_ground_unless_their_height_is_fixed()
     {
         using var map = new EditedMap(InstallMaps.LostTemple);
