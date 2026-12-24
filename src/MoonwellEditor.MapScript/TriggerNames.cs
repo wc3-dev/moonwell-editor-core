@@ -28,12 +28,16 @@ public static partial class TriggerNames
     public static string Trigger(string name) => "gg_trg_" + Identifier(name);
 
     /// <summary>
-    /// A name as World Editor's script has it: without the spaces at its end, and with a <c>_</c> for each byte, in UTF-8, of
-    /// what is no letter, digit or <c>_</c>. "Région" is <c>R__gion</c>. Every trigger, region and camera of the install's
-    /// maps has the name this gives.
+    /// A name as World Editor's script has it: without the spaces at its end, with a <c>_</c> for each byte, in UTF-8, of what
+    /// is no letter, digit or <c>_</c>, and with a <c>u</c> behind it where it would end in a <c>_</c>, which JASS does not
+    /// take. "Région" is <c>R__gion</c>, "Go!" is <c>Go_u</c>. Every trigger, region and camera of the install's maps, its
+    /// campaigns among them, has the name this gives.
     /// </summary>
-    public static string Identifier(string name) =>
-        Other().Replace(name.TrimEnd(), match => new string('_', Encoding.UTF8.GetByteCount(match.Value)));
+    public static string Identifier(string name)
+    {
+        var made = Other().Replace(name.TrimEnd(), match => new string('_', Encoding.UTF8.GetByteCount(match.Value)));
+        return made is "" or [.., '_'] ? made + "u" : made;
+    }
 
     [GeneratedRegex("[^A-Za-z0-9_]+")]
     private static partial Regex Other();

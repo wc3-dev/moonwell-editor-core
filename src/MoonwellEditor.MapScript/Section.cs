@@ -38,7 +38,7 @@ internal static class Sections
         [Section.RandomGroups] = ("Random Groups", Names("InitRandomGroups")),
         [Section.MapItemTables] = ("Map Item Tables", Names(@"ItemTable\d+_DropItems")),
         [Section.UnitItemTables] = ("Unit Item Tables", Names(@"Unit\d+_DropItems")),
-        [Section.DestructableItemTables] = ("Destructable Item Tables", Names(@"(Doodad|Destructable)\d+_DropItems")),
+        [Section.DestructableItemTables] = ("Destructible Item Tables", Names(@"(Doodad|Destructable)\d+_DropItems")),
         [Section.SoundAssets] = ("Sound Assets", null),
         [Section.Sounds] = ("Sounds", Names("InitSounds")),
         [Section.Destructables] = ("Destructable Objects", Names("CreateAllDestructables")),
@@ -55,8 +55,12 @@ internal static class Sections
         [Section.Configuration] = ("Map Configuration", Names("config")),
     };
 
-    private static readonly Dictionary<string, Section> ByTitle =
-        All.ToDictionary(each => each.Value.Title, each => each.Key, StringComparer.Ordinal);
+    private static readonly Dictionary<string, Section> ByTitle = new(
+        All.Select(each => KeyValuePair.Create(each.Value.Title, each.Key)), StringComparer.Ordinal)
+    {
+        // As the editor before this one wrote it.
+        ["Destructable Item Tables"] = Section.DestructableItemTables,
+    };
 
     /// <summary>What a part's banner says in JASS.</summary>
     public static string Title(Section section) => All[section].Title;

@@ -196,19 +196,22 @@ script.
   it is.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own.
-- A unit or an item has a variable only while a trigger names it, and a destructable is in the script only then or when it
-  drops items.
+- A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
+  something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
+  it drops items.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
   and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
   mind them.
 
-`InstallScriptsTests` writes every part of the install's 273 maps and compares it with what World Editor wrote for them.
+`InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps that War3Net can read, and compares
+it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
 `TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
 
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same.
+saved all the same. Code stays out too when most of the script's triggers are not in the map's trigger files: a protected map
+has its triggers in the script alone, and would lose them.
 
 A folder's save that fails can leave the script ahead of its files. `TriggersPart` keeps what it was made from until a save has
 written everything, so the next one can take back an edit that was undone meanwhile.
@@ -236,8 +239,8 @@ read a map's triggers at all.
 
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back, but one,
-where World Editor wrote a helper nothing uses. To compare more Lua maps, put some that World Editor saved in a folder and name
-it in `MOONWELL_LUA_MAPS`.
+where World Editor wrote a helper nothing uses, and the campaign maps differ in little more. To compare more Lua maps, put some
+that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The bridge package
 

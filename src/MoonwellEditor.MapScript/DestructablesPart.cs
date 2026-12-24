@@ -11,12 +11,15 @@ using War3Net.Common.Extensions;
 namespace MoonwellEditor.MapScript;
 
 /// <summary>
-/// The destructables the script makes (<see cref="ScriptMade"/>): their item tables, a variable for each, and
-/// <c>CreateAllDestructables</c>.
+/// The destructables the script makes (<see cref="ScriptMade"/>): their item tables, a variable for each that a trigger
+/// names, and <c>CreateAllDestructables</c>.
 /// </summary>
 internal sealed class DestructablesPart : PlacedPart
 {
     public override string Title => Texts.Get("script.part.destructables");
+
+    /// <summary>How the names of placed destructables start.</summary>
+    public const string DestructableKind = "gg_dest_";
 
     public override IReadOnlyList<string> Files => [MapDoodads.FileName, MapInfo.FileName, .. PlacedScript.ObjectFiles];
 
@@ -24,7 +27,7 @@ internal sealed class DestructablesPart : PlacedPart
 
     protected override IReadOnlyList<string> Calls => ["CreateAllDestructables"];
 
-    protected override string Kind => "gg_dest_";
+    protected override string Kind => DestructableKind;
 
     public override bool Makes(string name) => name.StartsWith(Kind, StringComparison.Ordinal);
 
@@ -35,7 +38,8 @@ internal sealed class DestructablesPart : PlacedPart
         var dropping = marked.FindAll(pair => ItemDrops.HasOwn(pair.Each));
         var content = new Content
         {
-            Variables = ScriptLines.Variables(files, "destructable", made.Select(pair => ScriptMade.NameOf(pair.Each))),
+            Variables = ScriptLines.Variables(
+                files, "destructable", made.Select(pair => ScriptMade.NameOf(pair.Each)).Where(names.Contains)),
             Calls = made.Count > 0 ? Calls : [],
         };
         if (dropping.Count > 0)
@@ -56,7 +60,7 @@ internal sealed class DestructablesPart : PlacedPart
         {
             content.With(Section.Destructables, ScriptLines.Functions(files, writer =>
             {
-                CreateAll(writer, files, made);
+                CreateAll(writer, files, names, made);
                 writer.WriteLine();
             }));
         }
@@ -64,7 +68,17 @@ internal sealed class DestructablesPart : PlacedPart
         return content;
     }
 
-    private static void CreateAll(IndentedTextWriter writer, PlacedFiles files, List<(DoodadData Each, int Place)> made)
+    // Without the variables that nothing sets.
+    public override Content Cut(Script script)
+    {
+        var content = base.Cut(script);
+        var set = script.SetThings();
+        content.Variables = [.. content.Variables.Where(line => set.Contains(Script.NameIn(line)))];
+        return content;
+    }
+
+    private static void CreateAll(
+        IndentedTextWriter writer, PlacedFiles files, IReadOnlySet<string> names, List<(DoodadData Each, int Place)> made)
     {
         writer.WriteFunction("CreateAllDestructables");
         writer.WriteLocal("destructable", "d");
@@ -80,23 +94,25 @@ internal sealed class DestructablesPart : PlacedPart
         CrtSort.Sort(sorted, (a, b) => string.CompareOrdinal(a.Each.TypeId.ToRawcode(), b.Each.TypeId.ToRawcode()));
         foreach (var (each, place) in sorted)
         {
-            One(writer, files, each, place);
+            var name = ScriptMade.NameOf(each);
+            One(writer, files, each, place, names.Contains(name) ? name : "d");
         }
 
         writer.EndFunction();
     }
 
-    private static void One(IndentedTextWriter writer, PlacedFiles files, DoodadData each, int place)
+    // Name is the variable the destructable is made into.
+    private static void One(IndentedTextWriter writer, PlacedFiles files, DoodadData each, int place, string name)
     {
-        // World Editor 3.0 gives a destructable its pitch, roll and colour too.
+        // World Editor gives a destructable its pitch and roll too since the file has them, and its colour since 2.0.
         var turned = files.Doodads!.FormatVersion >= MapWidgetsFormatVersion.v12;
-        var name = ScriptMade.NameOf(each);
+        var colored = turned && files.Editor2;
         var dead = each.Life == 0;
         var raised = each.State.HasFlag(DoodadState.WithZ);
         var skin = each.SkinId == 0 ? each.TypeId : each.SkinId;
         var skinned = turned || files.Skins || skin != each.TypeId;
         var native = (skinned ? "BlzCreate" : "Create") + (dead ? "Dead" : "") + "Destructable" + (raised ? "Z" : "")
-            + (turned ? "WithSkinPitchRollColor" : skinned ? "WithSkin" : "");
+            + (skinned ? "WithSkin" : "") + (turned ? "PitchRoll" : "") + (colored ? "Color" : "");
 
         List<string> args = [JassLiteral.FourCC(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
         if (raised)
@@ -118,13 +134,13 @@ internal sealed class DestructablesPart : PlacedPart
             args.Add(JassLiteral.FourCC(skin));
         }
 
-        if (turned)
+        if (colored)
         {
             args.Add(JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(24)));
         }
 
         writer.WriteSet(name, JassExpression.InvokeSpaced(native, [.. args]));
-        if (turned)
+        if (colored)
         {
             string Tint(string field) => int.TryParse(files.Field(each.TypeId.ToRawcode(), field), CultureInfo.InvariantCulture, out var value)
                 ? JassLiteral.Int(value)

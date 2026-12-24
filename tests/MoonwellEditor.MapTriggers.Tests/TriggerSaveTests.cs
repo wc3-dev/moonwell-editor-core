@@ -159,6 +159,27 @@ public sealed class TriggerSaveTests
         Assert.Equal(script, map.Script);
     }
 
+    // A protected map's triggers are in its script alone. The first save gives it trigger files with the new ones.
+    [InstallFact]
+    public void A_map_without_trigger_files_keeps_the_triggers_in_its_script_through_every_save()
+    {
+        using var map = EditedMap.Unpacked(WarChasers);
+        File.Delete(Path.Combine(map.Location, "war3map.wtg"));
+        File.Delete(Path.Combine(map.Location, "war3map.wct"));
+        map.Reopen();
+        var script = map.Script;
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            AddTrigger(map);
+
+            var report = map.Map.Save();
+
+            Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+            Assert.Contains(Texts.Get("script.triggersLost"), report.Note);
+            Assert.Equal(script, map.Script);
+        }
+    }
+
     [InstallFact]
     public void Triggers_are_read_only_when_a_file_they_are_saved_in_is_under_another_locale()
     {

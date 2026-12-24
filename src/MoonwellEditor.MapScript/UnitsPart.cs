@@ -94,7 +94,7 @@ internal sealed partial class UnitsPart : PlacedPart
 
     // World Editor makes a unit into its variable. The editor before this one set the variable of a unit that a trigger named
     // for the first time in a line after that ("set gg_unit_hfoo_0001 = u"), and left the unit's other lines as they were.
-    public override IReadOnlySet<string> NamesIn(Script script, IReadOnlySet<string> declared) => declared
+    public override IReadOnlySet<string> NamesIn(Script script, IReadOnlySet<string> set) => set
         .Except(script.Part(Section.Units).Select(line => Afterwards().Match(line)).Where(match => match.Success).Select(match => match.Groups[1].Value))
         .ToHashSet(StringComparer.Ordinal);
 
@@ -151,32 +151,36 @@ internal sealed partial class UnitsPart : PlacedPart
             }
         });
 
+        // The units, or the buildings, of an owner.
+        Func<UnitData, bool> Of(int owner, bool buildings) =>
+            unit => PlacedUnitWriter.OwnerOf(unit) == owner && IsBuilding(files, unit) == buildings;
+
         var (buildings, others) = (new List<string>(), new List<string>());
         for (var player = 0; player < files.Players; player++)
         {
-            var owner = player;
-            if (Make($"CreateBuildingsForPlayer{owner}", JassLiteral.Int(owner), unit => unit.OwnerId == owner && IsBuilding(files, unit)))
+            if (Make($"CreateBuildingsForPlayer{player}", JassLiteral.Int(player), Of(player, buildings: true)))
             {
-                buildings.Add($"CreateBuildingsForPlayer{owner}");
+                buildings.Add($"CreateBuildingsForPlayer{player}");
             }
 
-            if (Make($"CreateUnitsForPlayer{owner}", JassLiteral.Int(owner), unit => unit.OwnerId == owner && !IsBuilding(files, unit)))
+            if (Make($"CreateUnitsForPlayer{player}", JassLiteral.Int(player), Of(player, buildings: false)))
             {
-                others.Add($"CreateUnitsForPlayer{owner}");
+                others.Add($"CreateUnitsForPlayer{player}");
             }
         }
 
         var (hostileOwner, passiveOwner) = (files.Players, files.Players + 3);
-        var hostile = Make("CreateNeutralHostile", Hostile, unit => unit.OwnerId == hostileOwner);
-        var passiveBuildings = Make(
-            "CreateNeutralPassiveBuildings", Passive, unit => unit.OwnerId == passiveOwner && IsBuilding(files, unit));
-        var passive = Make("CreateNeutralPassive", Passive, unit => unit.OwnerId == passiveOwner && !IsBuilding(files, unit));
+        var hostileBuildings = Make("CreateNeutralHostileBuildings", Hostile, Of(hostileOwner, buildings: true));
+        var hostile = Make("CreateNeutralHostile", Hostile, Of(hostileOwner, buildings: false));
+        var passiveBuildings = Make("CreateNeutralPassiveBuildings", Passive, Of(passiveOwner, buildings: true));
+        var passive = Make("CreateNeutralPassive", Passive, Of(passiveOwner, buildings: false));
 
         // World Editor writes these two even with nothing in them.
         Call("CreatePlayerBuildings", buildings);
         Call("CreatePlayerUnits", others);
         Call("CreateAllUnits",
         [
+            .. hostileBuildings ? ["CreateNeutralHostileBuildings"] : Array.Empty<string>(),
             .. passiveBuildings ? ["CreateNeutralPassiveBuildings"] : Array.Empty<string>(),
             "CreatePlayerBuildings",
             .. hostile ? ["CreateNeutralHostile"] : Array.Empty<string>(),
@@ -189,6 +193,14 @@ internal sealed partial class UnitsPart : PlacedPart
 /// <summary>The lines that make units, in the body of an owner's function.</summary>
 internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles files, IReadOnlySet<string> names)
 {
+    private const string HauntedMine = "ugol";
+
+    // Is on in the owner's number of a night elf building that was placed uprooted.
+    private const int Uprooted = 0x10000;
+
+    /// <summary>The number of the player who owns a unit.</summary>
+    public static int OwnerOf(UnitData unit) => unit.OwnerId & ~Uprooted;
+
     /// <summary>Makes an owner's units, by their creation numbers.</summary>
     public void All(string player, IEnumerable<(UnitData Unit, int Place)> units)
     {
@@ -220,8 +232,22 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             return;
         }
 
+        // A haunted gold mine has a native of its own, which makes it with its mine.
         var skin = unit.SkinId == 0 ? unit.TypeId : unit.SkinId;
-        Make(unit, name, JassLiteral.FourCC(unit.TypeId), files.Skins || skin != unit.TypeId ? JassLiteral.FourCC(skin) : null);
+        if (unit.TypeId.ToRawcode() == HauntedMine)
+        {
+            writer.WriteSet(name, JassExpression.InvokeSpaced("CreateBlightedGoldmine", ["p", .. Place(unit)]));
+        }
+        else
+        {
+            Make(unit, name, JassLiteral.FourCC(unit.TypeId), files.Skins || skin != unit.TypeId ? JassLiteral.FourCC(skin) : null);
+        }
+
+        if ((unit.OwnerId & Uprooted) != 0)
+        {
+            writer.WriteCall("IssueImmediateOrder", name, JassLiteral.String("unroot"));
+        }
+
         if (unit.HeroLevel > 1)
         {
             writer.WriteCall("SetHeroLevel", name, JassLiteral.Int(unit.HeroLevel), JassKeyword.False);
@@ -243,10 +269,12 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 
     private void Make(UnitData unit, string name, string type, string? skin)
     {
-        List<string> args =
-            ["p", type, JassLiteral.Real(unit.Position.X), JassLiteral.Real(unit.Position.Y), Degrees(unit.Rotation), .. skin == null ? Array.Empty<string>() : [skin]];
-        writer.WriteSet(name, JassExpression.InvokeSpaced(skin == null ? "CreateUnit" : "BlzCreateUnitWithSkin", [.. args]));
+        string[] args = ["p", type, .. Place(unit), .. skin == null ? Array.Empty<string>() : [skin]];
+        writer.WriteSet(name, JassExpression.InvokeSpaced(skin == null ? "CreateUnit" : "BlzCreateUnitWithSkin", args));
     }
+
+    private static string[] Place(UnitData unit) =>
+        [JassLiteral.Real(unit.Position.X), JassLiteral.Real(unit.Position.Y), Degrees(unit.Rotation)];
 
     // Chooses the type of a random unit or building.
     private void Choose(UnitData unit)
@@ -279,6 +307,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     private void Set(UnitData unit, int place, string name)
     {
         var type = unit.TypeId.ToRawcode();
+        var abilities = (files.Field(type, "uabi") ?? "").Split(',');
         if (unit.HP != -1)
         {
             writer.WriteSet("life", JassExpression.InvokeSpaced("GetUnitState", name, "UNIT_STATE_LIFE"));
@@ -290,8 +319,8 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             writer.WriteCall("SetUnitState", name, "UNIT_STATE_MANA", JassLiteral.Int(unit.MP));
         }
 
-        // A gold mine, or any unit given its ability.
-        if (unit.IsGoldMine() || (files.Field(type, "uabi") ?? "").Split(',').Contains("Agld"))
+        // A gold mine, haunted or not, or any unit given its ability.
+        if (unit.IsGoldMine() || type == HauntedMine || abilities.Contains("Agld"))
         {
             writer.WriteCall("SetResourceAmount", name, JassLiteral.Int(unit.GoldAmount));
         }
@@ -301,7 +330,8 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             writer.WriteCall("SetUnitAcquireRange", name, JassLiteral.Real(unit.TargetAcquisition == -2f ? 200f : unit.TargetAcquisition));
         }
 
-        if (unit.WaygateDestinationRegionId != -1
+        // Units from old maps have a region without being waygates.
+        if (unit.WaygateDestinationRegionId != -1 && abilities.Contains("Awrp")
             && files.Regions.SingleOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
         {
             var region = TriggerNames.Region(to.Name);
@@ -344,9 +374,18 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     private void Ability(ModifiedAbilityData ability, string name)
     {
         var id = ability.AbilityId.ToRawcode();
-        for (var i = 0; i < ability.HeroAbilityLevel; i++)
+        if (files.Field(id, "aher") == "1")
         {
-            writer.WriteCall("SelectHeroSkill", name, JassLiteral.FourCC(ability.AbilityId));
+            for (var i = 0; i < ability.HeroAbilityLevel; i++)
+            {
+                writer.WriteCall("SelectHeroSkill", name, JassLiteral.FourCC(ability.AbilityId));
+            }
+
+            // One the hero has not learnt takes no order.
+            if (ability.HeroAbilityLevel == 0)
+            {
+                return;
+            }
         }
 
         // An autocast ability is turned on or off by its order; one with no order to turn it on has only its order.
@@ -423,12 +462,10 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
 
         if (files.Editor2)
         {
-            // An item's team colour counts when its type allows one or is the map's own; else it is 0. Lua has the native's
-            // newer name.
+            // An item's team colour counts when its type allows one or is the map's own; else it is 0.
             var id = item.TypeId.ToRawcode();
             var color = (files.Field(id, "itcc") == "1" || files.Custom(id)) && int.TryParse(files.Field(id, "itco"), out var own) ? own : 0;
-            writer.WriteCall(
-                files.Lua ? "BlzSetItemColor" : "SetItemColor", name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
+            writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
         }
     }
 

@@ -35,8 +35,42 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
     [InstallFact]
     public void A_map_whose_files_did_not_change_gets_its_own_script_back_from_every_part()
     {
-        var results = new ConcurrentBag<(Type Part, bool Same, bool Made, string Difference)>();
-        Parallel.ForEach(InstallMaps.All, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 }, path =>
+        var results = Compare(InstallMaps.All);
+
+        Assert.All(Expected, expected =>
+        {
+            var part = results.Where(each => each.Part == expected.Key).ToList();
+            Assert.Equal(expected.Value, (part.Count(each => each.Same), part.Count(each => each.Made)));
+        });
+    }
+
+    // War3Net does not know a cliff of HumanX03Interlude's terrain. In some maps World Editor has regions made last in another
+    // order, declares a destructable that nothing sets, as only something switched off names it, or, in OrcX02, sets a colour
+    // that is not in its files.
+    [InstallFact]
+    public void A_campaign_map_whose_files_did_not_change_gets_its_own_script_back_from_every_part()
+    {
+        string[] known =
+        [
+            "CameraBoundsPart Classic/TFT/HumanX03Interlude", "CameraBoundsPart Reforged/TFT/HumanX03Interlude",
+            "RegionsPart Reforged/ROC/Human02", "RegionsPart Reforged/ROC/Human09", "RegionsPart Reforged/ROC/NightElf07",
+            "RegionsPart Reforged/TFT/HumanX03", "RegionsPart Reforged/TFT/HumanX04",
+            "DestructablesPart Classic/TFT/NightElfX03", "DestructablesPart Classic/TFT/OrcX02", "DestructablesPart Reforged/TFT/HumanX01",
+            "DestructablesPart Reforged/TFT/NightElfX03", "DestructablesPart Reforged/TFT/UndeadX07b", "UnitsPart Classic/TFT/OrcX02",
+        ];
+
+        var results = Compare(InstallMaps.Campaigns);
+
+        Assert.True(results.Count > 60 * Expected.Count);
+        Assert.Empty(results.Where(each => !each.Same)
+            .Select(each => $"{each.Part.Name} {Path.ChangeExtension(each.Map, null)["Campaign/".Length..]}").Except(known));
+    }
+
+    // Writes every part for each map, and says how many come out as the script has them.
+    private IReadOnlyCollection<(Type Part, string Map, bool Same, bool Made, string Difference)> Compare(IReadOnlyList<string> maps)
+    {
+        var results = new ConcurrentBag<(Type Part, string Map, bool Same, bool Made, string Difference)>();
+        Parallel.ForEach(maps, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 }, path =>
         {
             var store = InstallMaps.Open(path);
             if (Script(store) is not var (script, info))
@@ -61,7 +95,8 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
                     difference = "unreadable: " + exception.Message;
                 }
 
-                results.Add((part.GetType(), difference == null, made, $"{path} ({info.ScriptLanguage}, editor {info.EditorVersion}): {difference}"));
+                results.Add(
+                    (part.GetType(), path, difference == null, made, $"{path} ({info.ScriptLanguage}, editor {info.EditorVersion}): {difference}"));
             }
         });
 
@@ -74,11 +109,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
             }
         }
 
-        Assert.All(Expected, expected =>
-        {
-            var part = results.Where(each => each.Part == expected.Key).ToList();
-            Assert.Equal(expected.Value, (part.Count(each => each.Same), part.Count(each => each.Made)));
-        });
+        return results;
     }
 
     // Where two scripts differ; null when they do not. Some community maps' Lua has its functions indented, and what is

@@ -9,7 +9,10 @@ namespace MoonwellEditor.MapScript;
 /// <param name="Functions">The triggers' functions and those that start them, each with a blank line after it.</param>
 /// <param name="Starts">Whether <c>InitCustomTriggers</c> is one of them.</param>
 /// <param name="RunsAtStart">Whether <c>RunInitializationTriggers</c> is.</param>
-/// <param name="Placed">The placed things the triggers name (<c>gg_unit_hfoo_0001</c>): only those have a variable.</param>
+/// <param name="Placed">
+/// The placed things the triggers' functions name (<c>gg_unit_hfoo_0001</c>): the code cannot do without a variable for each.
+/// </param>
+/// <param name="Named">Those, and the ones that only something switched off names.</param>
 public sealed record TriggerCode(
     IReadOnlyList<string> Variables,
     IReadOnlyList<string> TriggerVariables,
@@ -19,8 +22,15 @@ public sealed record TriggerCode(
     IReadOnlyList<string> Functions,
     bool Starts,
     bool RunsAtStart,
-    IReadOnlySet<string> Placed)
+    IReadOnlySet<string> Placed,
+    IReadOnlySet<string> Named)
 {
+    /// <summary>
+    /// The variables of the triggers the map's files had before the save, to see whether the script was made from those; null
+    /// when it was.
+    /// </summary>
+    public IReadOnlySet<string>? Before { get; init; }
+
     /// <summary>All of it that can use what the script makes.</summary>
     internal IEnumerable<string> Uses => [.. Header, .. Scripts, .. Functions];
 }

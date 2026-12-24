@@ -276,9 +276,10 @@ public sealed class PlacedPartsSaveTests
         Assert.Equal("", map.Save());
 
         var script = map.Script;
-        Assert.Matches(map.Lua ? $"(?m)^{name} = nil" : $@"(?m)^\s*destructable\s+{name}\s*= null", script);
-        Assert.Matches($@"{name} = \w*Destructable\w*\(", script);
-        Assert.Matches($@"TriggerRegisterDeathEvent\(\s*t, {name}\s*\)", script);
+        // World Editor gives it a variable only when a trigger names it.
+        Assert.DoesNotContain(name, script);
+        Assert.Matches(@"\bd = \w*Destructable\w*\(", script);
+        Assert.Matches(@"TriggerRegisterDeathEvent\(\s*t, d\s*\)", script);
         var function = Regex.Match(script, @"(Doodad\d{6}_DropItems)\s*\)").Groups[1].Value;
         Assert.Single(Regex.Matches(script, $@"(?m)^function {function}\b"));
         Assert.Equal(1, Count(script, map.Lua ? "\nCreateAllDestructables()" : "call CreateAllDestructables("));

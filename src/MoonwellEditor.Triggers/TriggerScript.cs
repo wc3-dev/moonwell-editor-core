@@ -56,11 +56,16 @@ internal sealed partial class TriggerScript
         }
 
         var own = items.Where(item => item.Type == TriggerItemType.Script).Select(item => state.CodeOf(item.Id));
-        var on = script._triggers.FindAll(trigger => trigger.IsEnabled);
+        var on = script._triggers.FindAll(trigger => trigger is { IsEnabled: true, IsComment: false });
         var atStart = on.FindAll(RunsAtStart);
         return new TriggerCode(
             [.. state.Variables.Select(script.Declaration)],
-            [.. script._triggers.Select(trigger => script.Global("trigger", TriggerNames.Trigger(trigger.Name), "null"))],
+
+            // A comment from before World Editor 1.32 has a variable too, and several may have one name.
+            [
+                .. script._triggers.Select(trigger => TriggerNames.Trigger(trigger.Name)).Distinct(StringComparer.Ordinal)
+                    .Select(name => script.Global("trigger", name, "null")),
+            ],
             script.InitGlobals(format),
             ScriptText.Trimmed(header),
             [.. own.SelectMany(script.Ended)],
@@ -73,10 +78,15 @@ internal sealed partial class TriggerScript
             ],
             on.Count > 0,
             atStart.Count > 0,
-            Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions))
-                .Where(name => MapNames.TypeOf(name) is "unit" or "item" or "destructable")
-                .ToHashSet(StringComparer.Ordinal));
+            Things(Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions))),
+            Things(script._triggers.SelectMany(trigger => trigger.Functions).SelectMany(function => function.AllParameters())
+                .Select(parameter => parameter.Value)));
     }
+
+    // The placed things among some names.
+    private static HashSet<string> Things(IEnumerable<string> names) => names
+        .Where(name => MapNames.TypeOf(name) is "unit" or "item" or "destructable")
+        .ToHashSet(StringComparer.Ordinal);
 
     [GeneratedRegex(@"^\s*(?:library|library_once|scope|struct|module|interface|globals)\b|^\s*//!", RegexOptions.Multiline)]
     private static partial Regex VJass();
