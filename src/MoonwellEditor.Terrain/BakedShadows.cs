@@ -36,7 +36,8 @@ internal static class BakedShadows
             }
 
             var place = PlaceIn(picture);
-            var (left, top) = ((int)MathF.Floor((x - grid.Left) / Quarter) - place.X, (int)MathF.Floor((y - grid.Bottom) / Quarter) + place.Y);
+            var left = (int)MathF.Floor((x - grid.Left) / Quarter) - place.X;
+            var top = (int)MathF.Floor((y - grid.Bottom) / Quarter) + place.Y;
             for (var pixel = 0; pixel < picture.Width * picture.Height; pixel++)
             {
                 var (column, row) = (left + (pixel % picture.Width), top - (pixel / picture.Width));

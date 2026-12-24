@@ -200,9 +200,11 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
     private string AnimationOf(string id, TypeLook? type, TypeLook? look, bool swims)
     {
         var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
-        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(ability =>
-            looks.Objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2" || looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id) == true;
+        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(Turns) == true;
         return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
+
+        bool Turns(string ability) => looks.Objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2"
+            || looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id;
     }
 
     // Whether ships float at a point and nothing walks, as the map's pathing has it.
@@ -255,8 +257,8 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
         var pitch = Math.Clamp(-MathF.Atan(Climb(cos, sin)), -mostPitch, mostPitch);
         return (pitch, Math.Clamp(MathF.Atan(Climb(-sin, cos) * MathF.Cos(pitch)), -mostRoll, mostRoll));
 
-        float Climb(float east, float north) =>
-            (grid.GroundAt(x + (east * reach), y + (north * reach)) - grid.GroundAt(x - (east * reach), y - (north * reach))) / (2f * reach);
+        float Climb(float east, float north) => (At(east, north) - At(-east, -north)) / (2f * reach);
+        float At(float east, float north) => grid.GroundAt(x + (east * reach), y + (north * reach));
     }
 
     // A destructable's tint, its type's. Of a standard type the game takes one that the map changes in part for none, except for
@@ -343,8 +345,8 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
         }
 
         var text = Encoding.UTF8.GetString(bytes);
-        float[] Pair(string key) =>
-            [.. (GameText.Entry(text, "Misc", key) ?? "").Split(',').Select(part => float.TryParse(part, CultureInfo.InvariantCulture, out var value) ? value : 0f)];
+        float[] Pair(string key) => [.. (GameText.Entry(text, "Misc", key) ?? "").Split(',').Select(Number)];
+        static float Number(string part) => float.TryParse(part, CultureInfo.InvariantCulture, out var value) ? value : 0f;
         return GameText.Entry(text, "Misc", "ItemShadowFile") is { Length: > 0 } image
             && Pair("ItemShadowSize") is [> 0f and var width, > 0f and var height] && Pair("ItemShadowOffset") is [var x, var y]
                 ? new UnitShadow(ShadowPicture(image), x, y, width, height, OnWater: false)

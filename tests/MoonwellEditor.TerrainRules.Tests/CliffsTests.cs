@@ -86,9 +86,10 @@ public sealed class CliffsTests(ITestOutputHelper output)
         foreach (var mode in new[] { GraphicsMode.Sd, GraphicsMode.Hd })
         {
             var (pieces, _) = Cliffs.Of(terrain, files, mode);
-            var missing = pieces.Select(piece => piece.Model).Distinct()
-                .Where(model => files.File(model, mode) == null).ToList();
-            output.WriteLine($"{mode}: {pieces.Count} pieces ({pieces.Count(piece => piece.Model.Contains("Trans"))} ramp sides), {pieces.Select(piece => piece.Model).Distinct().Count()} models");
+            var models = pieces.Select(piece => piece.Model).Distinct().ToList();
+            var missing = models.Where(model => files.File(model, mode) == null).ToList();
+            var sides = pieces.Count(piece => piece.Model.Contains("Trans"));
+            output.WriteLine($"{mode}: {pieces.Count} pieces ({sides} ramp sides), {models.Count} models");
             Assert.Empty(missing);
             Assert.NotEmpty(pieces);
         }

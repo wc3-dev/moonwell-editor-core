@@ -84,7 +84,8 @@ public sealed class SceneTests(ITestOutputHelper output)
         });
 
         var before = new MapFog(3, 100, 2000, 0, 0);
-        Assert.Equal(format < MapInfoFormatVersion.v39 ? before : before with { HeightStart = 700, HeightEnd = 200, LinearStart = 1000, LinearEnd = 6000, Most = 0.5f }, fog);
+        var since = before with { HeightStart = 700, HeightEnd = 200, LinearStart = 1000, LinearEnd = 6000, Most = 0.5f };
+        Assert.Equal(format < MapInfoFormatVersion.v39 ? before : since, fog);
     }
 
     [InstallFact]

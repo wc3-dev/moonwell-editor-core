@@ -146,10 +146,12 @@ internal static class WholeGround
         }
 
         // The place in the new list of what holds each place in the old one.
-        var newTiles = old.TerrainTypes.Select(type =>
-            Math.Max(tiles.IndexOf(types.Tile(plan.ReplaceTiles.GetValueOrDefault(GameTypes.IdOf(type), GameTypes.IdOf(type)))), 0)).ToList();
-        var newCliffs = old.CliffTypes.Select(type =>
-            Math.Max(cliffs.IndexOf(types.Cliff(plan.ReplaceCliffs.GetValueOrDefault(GameTypes.IdOf(type), GameTypes.IdOf(type)))), 0)).ToList();
+        string Tile(string id) => plan.ReplaceTiles.GetValueOrDefault(id, id);
+        string Cliff(string id) => plan.ReplaceCliffs.GetValueOrDefault(id, id);
+        var newTiles = old.TerrainTypes
+            .Select(type => Math.Max(tiles.IndexOf(types.Tile(Tile(GameTypes.IdOf(type)))), 0)).ToList();
+        var newCliffs = old.CliffTypes
+            .Select(type => Math.Max(cliffs.IndexOf(types.Cliff(Cliff(GameTypes.IdOf(type)))), 0)).ToList();
 
         var terrain = Copies.Of(old);
         terrain.Tileset = TilesetOf(plan.Tileset);
