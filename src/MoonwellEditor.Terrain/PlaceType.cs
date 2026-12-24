@@ -35,7 +35,8 @@ public sealed record PlaceType(
             return drawn.Of(0, thing) with { X = 0, Y = 0 };
         }).ToList();
         var look = args.Kind is ThingKind.Doodad or ThingKind.Destructable ? looks.Find(args.Kind.ObjectKind(), args.TypeId) : null;
-        float Field(string field, float fallback) => look?.Number((args.Kind == ThingKind.Doodad ? "d" : "b") + field, fallback) ?? fallback;
+        var letter = args.Kind == ThingKind.Doodad ? "d" : "b";
+        float Field(string field, float fallback) => look?.Number(letter + field, fallback) ?? fallback;
         var least = Field("mis", 1f);
         var (across, up) = types.CellsOf(args.Kind, args.TypeId);
         return new PlaceType(samples[0].Name, least, Math.Max(least, Field("mas", 1f)), Field("fxr", -1f), across, up, samples);

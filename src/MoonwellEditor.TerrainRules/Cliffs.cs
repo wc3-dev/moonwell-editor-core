@@ -280,7 +280,8 @@ public static class Cliffs
             }
         }
 
-        return (pieces, new CliffTiles(columns, rows, cliff, side, covered, blocked, ground, typed, [.. corners.Select(corner => corner.CliffLevel)]));
+        int[] levels = [.. corners.Select(corner => corner.CliffLevel)];
+        return (pieces, new CliffTiles(columns, rows, cliff, side, covered, blocked, ground, typed, levels));
     }
 
     // The corners a cliff on a tile has its type from, the first that names one.

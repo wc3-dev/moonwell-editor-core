@@ -85,7 +85,8 @@ internal sealed class GameTypes(IGameFiles game)
     public IReadOnlyList<WeatherKind> Weathers() =>
     [
         .. _weathers.Value.Where(row => Enum.IsDefined((WeatherType)Chances.IdOf(row.Key)))
-            .Select(row => new WeatherKind(row.Key, _strings.Value.GetValueOrDefault(row.Value.Columns.GetValueOrDefault("name", ""), row.Key)))
+            .Select(row => (row.Key, Name: row.Value.Columns.GetValueOrDefault("name", "")))
+            .Select(row => new WeatherKind(row.Key, _strings.Value.GetValueOrDefault(row.Name, row.Key)))
             .OrderBy(weather => weather.Name, StringComparer.OrdinalIgnoreCase),
     ];
 

@@ -673,7 +673,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         using var made = new MadeMap();
         made.Put(Item("ratf"));
 
-        Assert.Equal(new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120, OnWater: false), Assert.Single(made.Things()).Shadow);
+        var shadow = new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120, OnWater: false);
+        Assert.Equal(shadow, Assert.Single(made.Things()).Shadow);
     }
 
     // A name World Editor's script gives a placed thing: assigned something other than nil or null (the map's own code may

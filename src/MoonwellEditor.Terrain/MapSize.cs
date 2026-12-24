@@ -165,7 +165,8 @@ internal static class MapSize
 
         foreach (var (number, region) in edit.State.Regions.All.ToList())
         {
-            if (region.Right <= terrain.Left || region.Left >= terrain.Right || region.Top <= terrain.Bottom || region.Bottom >= terrain.Top)
+            var beside = region.Right <= terrain.Left || region.Left >= terrain.Right;
+            if (beside || region.Top <= terrain.Bottom || region.Bottom >= terrain.Top)
             {
                 edit.Set(number, (Region?)null);
             }

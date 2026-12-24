@@ -248,7 +248,8 @@ public sealed class StrokesTests(ITestOutputHelper output)
             for (var part = 0; part < Parts; part++)
             {
                 var at = new MapPoint(20000 + (part * 256), 20000);
-                made.Terrain.Strokes.Go(new StrokeArgs((int)tool + 1, tool, [at], new Brush(BrushShape.Circle, 8, 16), tool == GroundTool.Paint ? "Lgrs" : null));
+                var tile = tool == GroundTool.Paint ? "Lgrs" : null;
+                made.Terrain.Strokes.Go(new StrokeArgs((int)tool + 1, tool, [at], new Brush(BrushShape.Circle, 8, 16), tile));
                 made.Map.State();
                 number = made.Terrain.Since(number, GraphicsMode.De).Changes.Number;
             }
