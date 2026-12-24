@@ -297,16 +297,31 @@ internal sealed partial class Script
         }
 
         var old = Variables(kind);
+        if (written.Count == 0)
+        {
+            RemoveVariables(kind, _ => true);
+            return true;
+        }
+
         foreach (var at in old.Reverse())
         {
             Lines.RemoveAt(at);
         }
 
-        if (written.Count > 0)
+        InsertVariables(old.Count > 0 ? old[0] : PlaceOf(kind), written);
+        return true;
+    }
+
+    /// <summary>Takes away the variables of one kind whose names are not wanted.</summary>
+    public void RemoveVariables(string kind, Predicate<string> unwanted)
+    {
+        var gone = Variables(kind).Where(at => unwanted(NameIn(Lines[at]))).ToList();
+        foreach (var at in gone.AsEnumerable().Reverse())
         {
-            InsertVariables(kind, old.Count > 0 ? old[0] : PlaceOf(kind), written);
+            Lines.RemoveAt(at);
         }
-        else if (!Lua && !Lines.Take(GlobalsEnd).Any(line => KindOf(line) >= 0))
+
+        if (!Lua && !Lines.Take(GlobalsEnd).Any(line => KindOf(line) >= 0))
         {
             // Without variables the comment above them goes, and the blank line above that.
             var comment = Lines.FindIndex(0, GlobalsEnd, line => line.Trim() == "// Generated");
@@ -316,24 +331,22 @@ internal sealed partial class Script
                 Lines.RemoveRange(comment - blank, blank + 1);
             }
         }
-
-        return true;
     }
 
     /// <summary>
-    /// Declares one more variable, after the last of <paramref name="before"/> the script has, else before the others of its
-    /// kind, else by World Editor's order of kinds. False when the script has no place for globals.
+    /// Declares one more placed thing, after the last of <paramref name="before"/> the script has, else before the first of
+    /// <paramref name="kinds"/>, else by World Editor's order of kinds. False when the script has no place for globals.
     /// </summary>
-    public bool AddVariable(string kind, string declaration, IReadOnlyCollection<string> before)
+    public bool AddVariable(IReadOnlyList<string> kinds, string declaration, IReadOnlyCollection<string> before)
     {
         if (!HasGlobals)
         {
             return false;
         }
 
-        var others = Variables(kind);
-        var previous = others.Where(at => before.Contains(NameIn(Lines[at]))).DefaultIfEmpty(-1).Max();
-        InsertVariables(kind, previous >= 0 ? previous + 1 : others.Count > 0 ? others[0] : PlaceOf(kind), [declaration]);
+        var others = kinds.SelectMany(Variables).Order().ToList();
+        var previous = others.FindLastIndex(at => before.Contains(NameIn(Lines[at])));
+        InsertVariables(previous >= 0 ? others[previous] + 1 : others.Count > 0 ? others[0] : PlaceOf(kinds[0]), [declaration]);
         return true;
     }
 
@@ -456,7 +469,7 @@ internal sealed partial class Script
         return later >= 0 ? generated[later] : generated.Count > 0 ? generated[^1] + 1 : GlobalsEnd;
     }
 
-    private void InsertVariables(string kind, int place, IReadOnlyList<string> written)
+    private void InsertVariables(int place, IReadOnlyList<string> written)
     {
         var globals = Lines.Take(GlobalsEnd).ToList();
         Lines.InsertRange(place, written);

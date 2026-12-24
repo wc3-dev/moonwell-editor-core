@@ -176,6 +176,9 @@ public sealed partial class ObjectsPart : IMapPart
     /// <summary>The standard object that a custom object of the map is based on; <paramref name="id"/> itself for any other.</summary>
     public string BaseOf(ObjectKind kind, string id) => _kinds[kind].Find(id) is { Custom: true } found ? found.BaseId : id;
 
+    /// <summary>The standard ability whose effect an ability has: Slow for Item Slow. Null for none.</summary>
+    public string? EffectOf(string ability) => _game.Kind(ObjectKind.Ability).Object(BaseOf(ObjectKind.Ability, ability))?.Code;
+
     /// <summary>A kind's main or skin file as edited; null when there is none.</summary>
     internal ObjectFile? FileOf(ObjectKind kind, bool skin) => _kinds[kind].File(skin);
 

@@ -118,22 +118,44 @@ internal static class SmallMap
     }
 
     /// <summary>
-    /// A script after a save that changes one of the map's files. <paramref name="fields"/> has what the game's data says of
-    /// objects, as "id field value".
+    /// A script after a save that changes one of the map's files. <paramref name="info"/> is the map's info when it is not its
+    /// own, and <paramref name="fields"/> has what the game's data says of objects, as "id field value", or as "id base value".
     /// </summary>
     public static ScriptChange Save(
-        string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null, params string[] fields) =>
-        Save(script, new() { [file] = before }, new() { [file] = after }, triggers, fields);
+        string script,
+        string file,
+        byte[] before,
+        byte[] after,
+        TriggerCode? triggers = null,
+        byte[]? info = null,
+        IReadOnlyList<string>? fields = null)
+    {
+        Dictionary<string, byte[]> Files(byte[] bytes)
+        {
+            var files = info == null ? new Dictionary<string, byte[]>() : new() { [MapInfo.FileName] = info };
+            files[file] = bytes;
+            return files;
+        }
+
+        return Save(script, Files(before), Files(after), triggers, fields);
+    }
 
     /// <summary>A script after a save that changes some of the map's files.</summary>
-    /// <inheritdoc cref="Save(string, string, byte[], byte[], TriggerCode?, string[])"/>
+    /// <inheritdoc cref="Save(string, string, byte[], byte[], TriggerCode?, byte[]?, IReadOnlyList{string}?)"/>
     public static ScriptChange Save(
-        string script, Dictionary<string, byte[]> before, Dictionary<string, byte[]> after, TriggerCode? triggers = null, params string[] fields)
+        string script,
+        Dictionary<string, byte[]> before,
+        Dictionary<string, byte[]> after,
+        TriggerCode? triggers = null,
+        IReadOnlyList<string>? fields = null)
     {
         string? Field(string id, string field) =>
-            fields.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2];
-        ScriptSources Files(Dictionary<string, byte[]> files) =>
-            new(name => files.GetValueOrDefault(name) ?? Store.Read(name), Field, id => id == "LTlt");
+            fields?.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2]
+                is { Length: > 0 } value ? value : null;
+        ScriptSources Files(Dictionary<string, byte[]> files) => new(name => files.GetValueOrDefault(name) ?? Store.Read(name), Field, id => id == "LTlt")
+        {
+            BaseOf = id => Field(id, "base"),
+        };
 
         return PlacedScript.Write(
             script, Files(before), Files(after), after.Keys.Where(name => after[name] != before[name]).ToHashSet(), triggers);
