@@ -219,7 +219,7 @@ public sealed partial class TriggerEdits
             case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
                 ScriptText.Check(value);
                 return ParameterTypes.IsValue(type, value)
-                    ? Functions.Typed(value)
+                    ? Functions.Typed(ParameterTypes.Stored(type, value))
                     : throw new RefusedException(TriggersError.BadTriggerValue, Texts.Get("trigger.notNumber", ("value", value)));
             default:
                 throw Found.Missing();

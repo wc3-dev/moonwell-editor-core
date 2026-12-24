@@ -37,6 +37,16 @@ internal static class Functions
             .Select(parameter => parameter.Value)
             .Concat(NamesUsed(function.ChildFunctions)));
 
+    /// <summary>The variables whose changes an event waits for, also one that an action adds; not those in a disabled function.</summary>
+    public static IEnumerable<string> Watched(IEnumerable<TriggerFunction> functions) => functions
+        .Where(function => function.IsEnabled)
+        .SelectMany(function => function.Parameters.SelectMany(All)
+            .SelectMany(parameter => parameter.Function == null ? [] : new[] { parameter.Function })
+            .Prepend(function)
+            .Where(each => each.Name == "TriggerRegisterVariableEvent")
+            .Select(each => each.Parameters[0].Value)
+            .Concat(Watched(function.ChildFunctions)));
+
     /// <summary>A parameter that holds nothing yet.</summary>
     public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };
 

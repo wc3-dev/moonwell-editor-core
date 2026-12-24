@@ -89,43 +89,96 @@ public sealed partial class TriggerScriptTests
         Assert.True(written > 400);
     }
 
-    // As World Editor writes it (3.0.1, 2026-12-24): the game has no function for it.
+    // As World Editor writes it (3.0.1, 2026-12-24), but that it does not mind a quote or a backslash in the name, and then switches
+    // the trigger off, as the text is broken. The game has no function for it.
     [InstallTheory]
-    [InlineData(InstallMaps.LostTemple, "    call DisplayTextToForce( GetPlayersAll(), \"Untitled Trigger 001\" )")]
-    [InlineData(Ferocity, "DisplayTextToForce(GetPlayersAll(), \"Untitled Trigger 001\")")]
-    public void The_name_of_the_trigger_is_written_as_a_text(string map, string line)
+    [InlineData(InstallMaps.LostTemple, "100% Café", "    call DisplayTextToForce( GetPlayersAll(), \"100% Café\" )")]
+    [InlineData(InstallMaps.LostTemple, "Say \"hi\"", "    call DisplayTextToForce( GetPlayersAll(), \"Say \\\"hi\\\"\" )")]
+    [InlineData(Ferocity, "Say \"hi\\", "DisplayTextToForce(GetPlayersAll(), \"Say \\\"hi\\\\\")")]
+    public void The_name_of_the_trigger_is_written_as_a_text(string map, string name, string line)
     {
         var trial = new Trial(map);
-        Trigger(trial, "DisplayTextToForce", ("p1", ParameterKind.Function, "GetTriggerName"));
+        var id = Trigger(trial, "DisplayTextToForce", ("p1", ParameterKind.Function, "GetTriggerName"));
+        trial.Edit(edits => edits.Rename(id, name));
 
         Assert.Contains($"\n{line}\n", Written(trial));
+    }
+
+    // As World Editor writes it (3.0.1, 2026-12-24): the game sees no change of a plain global of Lua's.
+    [InstallFact]
+    public void A_lua_script_declares_the_variables_that_events_wait_for_at_its_end()
+    {
+        var trial = new Trial(Ferocity);
+        var end = trial.Script.Replace("\r\n", "\n", StringComparison.Ordinal)[^200..];
+        trial.AddVariable("Plain", "real");
+        trial.AddVariable("Life", "real");
+        trial.AddVariable("Mana", "real");
+        var watch = trial.Add(TriggerItemKind.Trigger);
+        var life = trial.AddFunction(watch, FunctionKind.Event, "TriggerRegisterVariableEvent");
+        trial.Set(watch, life + "/p0", ParameterKind.Variable, "Life");
+        var mana = Trigger(
+            trial,
+            "AddTriggerEvent",
+            ("p1", ParameterKind.Function, "TriggerRegisterVariableEvent"),
+            ("p1/p0", ParameterKind.Variable, "Mana"));
+        Trigger(trial, "SetVariable", ("p0", ParameterKind.Variable, "Life"), ("p1", ParameterKind.Variable, "Plain"));
+
+        var written = Written(trial);
+
+        Assert.StartsWith("udg_Plain = 0.0\ngg_", written);
+        Assert.Contains("\nudg_Plain = 0.0\nglobals.udg_Life = 0.0\nglobals.udg_Mana = 0.0\nend\n", written);
+        Assert.Contains("\nTriggerRegisterVariableEvent(gg_trg_Untitled_Trigger_001, \"udg_Life\", EQUAL, 0)\n", written);
+        Assert.Contains("\nglobals.udg_Life = udg_Plain\n", written);
+        Assert.EndsWith(end + "\nglobals(function(_ENV)\nudg_Life = 0.0\nudg_Mana = 0.0\nend)\n\n", written);
+        Assert.Equal(written, Written(trial, written));
+
+        trial.Edit(edits => edits.EnableFunction(watch, life, false));
+        trial.Edit(edits => edits.SetOptions(mana, new TriggerOptions(Enabled: false)));
+        var without = Written(trial, written);
+
+        Assert.StartsWith("udg_Plain = 0.0\nudg_Life = 0.0\nudg_Mana = 0.0\ngg_", without);
+        Assert.EndsWith(end, without);
+        Assert.DoesNotContain("globals", without);
     }
 
     // World Editor switches a trigger with one of these off when it saves (3.0.1, 2026-12-24).
     [InstallFact]
     public void What_the_game_would_not_take_leaves_the_triggers_the_script_had()
     {
-        Refused("the game has no function BlzS2FourCC", _ => { }, "CreateNUnitsAtLoc",
-            ("p0", ParameterKind.Function, "BlzS2FourCC"), ("p0/p0", ParameterKind.Value, "hfoo"));
+        Refused("the game has no function BlzS2FourCC", trial => Trigger(
+            trial,
+            "CreateNUnitsAtLoc",
+            ("p0", ParameterKind.Function, "BlzS2FourCC"),
+            ("p0/p0", ParameterKind.Value, "hfoo")));
 
         // The script has a type of its own for these, and World Editor makes such a variable a number.
-        Refused(
-            "\"Special Effect - Add Sub-Animation to Special Effect\" does not take udg_Kind in the game",
-            trial => trial.AddVariable("Kind", "subanimtype"),
-            "BlzSpecialEffectAddSubAnimation",
-            ("p1", ParameterKind.Variable, "Kind"));
-        Refused(
-            "\"Button\" does not take BlzGetTriggerPlayerMouseButton() in the game",
-            trial => trial.AddVariable("Button", "mousebuttontype"),
-            "SetVariable",
-            ("p0", ParameterKind.Variable, "Button"),
-            ("p1", ParameterKind.Function, "BlzGetTriggerPlayerMouseButton"));
+        Refused("\"Special Effect - Add Sub-Animation to Special Effect\" does not take udg_Kind in the game", trial =>
+        {
+            trial.AddVariable("Kind", "subanimtype");
+            Trigger(trial, "BlzSpecialEffectAddSubAnimation", ("p1", ParameterKind.Variable, "Kind"));
+        });
+        Refused("\"Button\" does not take BlzGetTriggerPlayerMouseButton() in the game", trial =>
+        {
+            trial.AddVariable("Button", "mousebuttontype");
+            Trigger(
+                trial,
+                "SetVariable",
+                ("p0", ParameterKind.Variable, "Button"),
+                ("p1", ParameterKind.Function, "BlzGetTriggerPlayerMouseButton"));
+        });
+        Refused("\"Mouse Button Type Comparison\" does not take udg_Button in the game", trial =>
+        {
+            trial.AddVariable("Button", "mousebuttontype");
+            var id = trial.Add(TriggerItemKind.Trigger);
+            var condition = trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareMouseButton");
+            trial.Set(id, condition + "/p0", ParameterKind.Function, "BlzGetTriggerPlayerMouseButton");
+            trial.Set(id, condition + "/p2", ParameterKind.Variable, "Button");
+        });
 
-        static void Refused(string why, Action<Trial> with, string action, params (string, ParameterKind, string)[] set)
+        static void Refused(string why, Action<Trial> make)
         {
             var trial = new Trial();
-            with(trial);
-            Trigger(trial, action, set);
+            make(trial);
 
             var (written, problem) = trial.WriteScript();
 

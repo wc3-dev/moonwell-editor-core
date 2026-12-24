@@ -83,6 +83,27 @@ internal static class ParameterTypes
         _ => true,
     };
 
+    /// <summary>
+    /// A typed value as World Editor stores it: a number without a plus or zeros it does not need, as JASS takes one that starts
+    /// with a zero for octal, and a real with two decimals at least.
+    /// </summary>
+    public static string Stored(string type, string value)
+    {
+        if (value.Length == 0 || type is not ("integer" or "real"))
+        {
+            return value;
+        }
+
+        var parts = value.TrimStart('+', '-').Split('.');
+        var number = parts[0].TrimStart('0') is { Length: > 0 } whole ? whole : "0";
+        if (type == "real")
+        {
+            number += "." + (parts.ElementAtOrDefault(1) ?? "").PadRight(2, '0');
+        }
+
+        return value[0] == '-' && number.Any(digit => digit is > '0' and <= '9') ? "-" + number : number;
+    }
+
     /// <summary>The kind of the objects a type's values are the ids of; null for any other type.</summary>
     public static ObjectKind? ObjectOf(string type) => type switch
     {

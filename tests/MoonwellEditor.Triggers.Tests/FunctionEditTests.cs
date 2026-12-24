@@ -275,7 +275,7 @@ public sealed class FunctionEditTests
 
         var point = trial.Parameters(id)[3];
         Assert.Equal((ParameterKind.Function, "Location"), (point.Kind, point.Value));
-        Assert.Equal(["512.0", "-1000000.0"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
+        Assert.Equal(["512.00", "-1000000.00"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
 
         // Only for a parameter that takes a point.
         Assert.Equal(TriggersError.NotThere, trial.Refused(edits => edits.SetPoint(id, create + "/p0", 0, 0)));
@@ -291,6 +291,28 @@ public sealed class FunctionEditTests
         Assert.All(["soon", "1e5", "NaN", "Infinity", "-Infinity", " 2", ""], value => Assert.Equal(
             TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, wait, ParameterKind.Value, value))));
         Assert.All(["1.5", "-2", ".5", "3."], value => trial.Set(id, wait, ParameterKind.Value, value));
+    }
+
+    // JASS takes a number that starts with a zero for octal, and Lua has no plus before one.
+    [InstallFact]
+    public void A_number_is_stored_as_World_Editor_stores_it()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var create = trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+
+        Assert.Equal(["10", "5", "-7", "0", "0"], new[] { "010", "+5", "-007", "-0", "0" }.Select(value => Stored("p0", value)));
+        Assert.Equal(
+            ["5.00", "0.50", "-0.50", "1.25", "0.125", "7.50", "0.00", "3.00"],
+            new[] { "5", ".5", "-.5", "1.25", "0.125", "+07.5", "-0", "3." }.Select(value => Stored("p4", value)));
+        trial.AddVariable("Delay", "real", "+5");
+        Assert.Equal("5.00", trial.Triggers.State.Variables[^1].InitialValue);
+
+        string Stored(string parameter, string value)
+        {
+            trial.Set(id, $"{create}/{parameter}", ParameterKind.Value, value);
+            return trial.Parameters(id)[parameter[1] - '0'].Value;
+        }
     }
 
     [InstallFact]

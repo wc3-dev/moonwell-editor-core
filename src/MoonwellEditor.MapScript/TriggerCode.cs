@@ -38,6 +38,12 @@ public sealed record TriggerCode(
     /// </summary>
     public IReadOnlySet<string>? Before { get; init; }
 
+    /// <summary>
+    /// The declarations of the variables whose changes an event waits for, in Lua: those are not among the others, but in a call
+    /// at the end of the script (<see cref="JassToLua.Watched"/>).
+    /// </summary>
+    public IReadOnlyList<string> Watched { get; init; } = [];
+
     /// <summary>All of it that can use what the script makes.</summary>
     internal IEnumerable<string> Uses => [.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions];
 }

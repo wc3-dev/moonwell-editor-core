@@ -149,7 +149,11 @@ internal sealed class TriggerJass
                 var second = ConditionFunction(function.Parameters[1].Function, path + Number(1));
                 return $"{function.Name}( {first}(), {second}() )";
             default:
-                return Comparison(Arguments(function, path));
+                var (known, arguments) = (Known(function), Arguments(function, path));
+                string? TypeOf(int index) => ScriptType(function.Parameters[index], known.Arguments[index]);
+                return _types.Takes(TypeOf(0), TypeOf(2)) || _types.Takes(TypeOf(2), TypeOf(0))
+                    ? Comparison(arguments)
+                    : throw NotTaken(known.FullTitle, arguments[2]);
         }
     }
 
@@ -288,6 +292,9 @@ internal sealed class TriggerJass
 
     private static InvalidDataException NoValue() => new(Texts.Get("trigger.noValue"));
 
+    private static InvalidDataException NotTaken(string name, string value) =>
+        new(Texts.Get("trigger.notTaken", ("name", name), ("value", value)));
+
     private CatalogFunction Known(TriggerFunction function) =>
         _catalog.Function(Kinds.Of(function.Type), function.Name)
         ?? throw new InvalidDataException(Texts.Get("trigger.noFunction", ("name", function.Name)));
@@ -317,9 +324,7 @@ internal sealed class TriggerJass
     private string Value(TriggerFunctionParameter parameter, string type, string path, string taker, string? takes)
     {
         var value = Value(parameter, type, path);
-        return _types.Takes(takes, ScriptType(parameter, type))
-            ? value
-            : throw new InvalidDataException(Texts.Get("trigger.notTaken", ("name", taker), ("value", value)));
+        return _types.Takes(takes, ScriptType(parameter, type)) ? value : throw NotTaken(taker, value);
     }
 
     // The type a value has in the script; null when it is not known.
