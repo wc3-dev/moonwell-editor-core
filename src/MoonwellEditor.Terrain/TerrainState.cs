@@ -26,7 +26,7 @@ internal sealed class TerrainState
     private readonly Dictionary<GraphicsMode, TypeLooks> _looks = [];
     private int _looksOf;
     private TerrainGrid? _grid;
-    private float? _waterLevel;
+    private MapWater? _water;
 
     /// <summary>The terrain of a map's files.</summary>
     /// <param name="files">The files.</param>
@@ -82,10 +82,10 @@ internal sealed class TerrainState
     public Numbered<Camera> Cameras { get; }
 
     /// <summary>The ground's heights; null without a ground.</summary>
-    public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, WaterLevel, Info);
+    public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
 
-    /// <summary>The height the water stands at where its own height is 0.</summary>
-    public float WaterLevel => _waterLevel ??= Water.Level(NeedGround().Terrain, _game);
+    /// <summary>Where the water is.</summary>
+    public MapWater MapWater => _water ??= Water.On(NeedGround().Terrain, _game);
 
     /// <summary>The ground, for what cannot be done without one.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoTerrain"/>.</exception>
@@ -185,18 +185,18 @@ internal sealed class TerrainState
         var cliffs = _cliffs.Count > 0 ? _cliffs.Values.First() : CliffsIn(GraphicsMode.Sd);
         var terrain = NeedGround().Terrain;
         return new Pathing(
-            terrain, Info?.CameraBoundsComplements, Grid!, cliffs.Tiles, WaterLevel, Unbuildable(terrain), stamps);
+            terrain, Info?.CameraBoundsComplements, Grid!, cliffs.Tiles, MapWater, Grounds(terrain), stamps);
     }
 
-    /// <summary>Whether nothing can be built on each of a terrain's tiles, in the order of its list.</summary>
-    public IReadOnlyList<bool> Unbuildable(MapEnvironment terrain) =>
-        [.. terrain.TerrainTypes.Select(type => Types.OfTile(GameTypes.IdOf(type), "buildable") == "0")];
+    /// <summary>The pathing cell each of a terrain's tiles makes where it is dry, in the order of its list.</summary>
+    public IReadOnlyList<byte> Grounds(MapEnvironment terrain) =>
+        [.. terrain.TerrainTypes.Select(type => Pathing.GroundOf(column => Types.OfTile(GameTypes.IdOf(type), column)))];
 
     /// <summary>Puts another ground in the place of the map's.</summary>
     public void SetGround(Ground ground)
     {
         Ground = ground;
-        _waterLevel = null;
+        _water = null;
         _textures.Clear();
         _looks.Clear();
         HeightsChanged();

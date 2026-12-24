@@ -2,7 +2,6 @@ using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
-using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.TerrainRules;
 
@@ -14,32 +13,33 @@ namespace MoonwellEditor.TerrainRules;
 /// <param name="Y">Where the thing stands.</param>
 /// <param name="Facing">Its facing in radians, as the doodad file holds it.</param>
 /// <param name="Picture">The picture: red not walkable, green not flyable, blue not buildable.</param>
-/// <param name="Bridge">True for a walkable destructable, whose whole picture is walkable water.</param>
+/// <param name="Bridge">True for a walkable destructable: everything goes where its picture is not black.</param>
 public sealed record PathingStamp(float X, float Y, float Facing, Rgba Picture, bool Bridge);
 
 /// <summary>
-/// How World Editor's <c>war3map.wpm</c> follows the map, read from five of Blizzard's maps (2026-11-06; 99.6 to 99.98 % of
-/// the cells on three, 97.7 and 99 % on two). A cell is 32 by 32, four a tile each way, row 0 at the bottom. The first rule
-/// that holds gives its byte: the boundary <c>CE</c> (outside the playable area, and the tiles whose bottom left corner is
-/// marked: 25,727 of 25,877 such tiles in the install's 273 maps, 2026-12-22), a bridge's footprint <c>00</c>, a doodad's
-/// picture, deep water <c>0A</c>, a cliff <c>CA</c>, else the ground with its tile's buildability and shallow water.
+/// How World Editor's <c>war3map.wpm</c> follows the map, read from Blizzard's maps and from what World Editor makes of a map it
+/// saves (3.0.1). A cell is 32 by 32, four a tile each way, row 0 at the bottom. The first rule that holds gives its byte: the
+/// boundary <c>CE</c> (outside the playable area, and the tiles whose bottom left corner is marked: 25,727 of 25,877 such tiles
+/// in the install's 273 maps, 2026-12-22), a bridge's footprint <c>00</c>, then the water, the cliffs and the ground. Those go
+/// by the quarter of a tile: its cells are as deep as its corner. What a doodad's picture does not allow is added to that.
 /// Destructables other than bridges and units are not in it: the game adds them when it runs. A cell whose nearest corner is
-/// blighted has <c>20</c> as well (the same maps).
+/// blighted has <c>20</c> as well (the same maps). On 182 maps of the install all but 276 of 62.3 million cells are so
+/// (2026-12-24).
 /// </summary>
 /// <param name="terrain">The terrain.</param>
 /// <param name="margins">How many tiles lie outside the playable area on each side; null for none.</param>
 /// <param name="grid">The terrain's heights.</param>
 /// <param name="cliffs">The terrain's cliffs.</param>
-/// <param name="waterLevel">The height its water stands at where its own height is 0.</param>
-/// <param name="unbuildable">For each tile in the map's list, whether nothing can be built on it.</param>
+/// <param name="water">Its water.</param>
+/// <param name="grounds">For each tile in the map's list, the cell it makes where it is dry (<see cref="GroundOf"/>).</param>
 /// <param name="stamps">The doodads' and bridges' pathing pictures.</param>
 public sealed class Pathing(
     MapEnvironment terrain,
     RectangleMargins? margins,
     TerrainGrid grid,
     CliffTiles cliffs,
-    float waterLevel,
-    IReadOnlyList<bool> unbuildable,
+    MapWater water,
+    IReadOnlyList<byte> grounds,
     IReadOnlyList<PathingStamp> stamps)
 {
     /// <summary>Cells to a tile, each way.</summary>
@@ -51,32 +51,26 @@ public sealed class Pathing(
     private const byte Dry = 0x40;
     private const byte Solid = 0x80;
     private const byte Boundary = 0xCE;
+    private const byte Swimmable = NotWalkable | NotBuildable;
+    private const byte Impassable = Solid | Dry | NotBuildable | NotWalkable;
     private const byte Blight = 0x20;
 
     // The bits no rule sets, which a cell keeps.
     private const byte Unused = 0x11;
 
-    // What a stamp marks its cells with, above the bits of its picture.
-    private const int Doodad = 0x100;
-    private const int Bridge = 0x200;
+    // What a bridge marks its cells with, above the bits of a doodad's picture.
+    private const int Bridge = 0x100;
 
-    // Deep enough to swim in, and the depth below which water is still dry, unbuildable ground.
-    private const float DeepWater = 40f;
-    private const float Shore = 16f;
+    // Water deeper than this is too deep to walk in: 51.9 is not, 52.15 is.
+    private const float DeepWater = 52f;
 
     private readonly int _across = (int)terrain.Width * CellsAcross;
 
-    /// <summary>
-    /// For each tile in a map's list, whether nothing can be built on it: <c>TerrainArt\Terrain.slk</c>'s <c>buildable</c>.
-    /// </summary>
-    public static IReadOnlyList<bool> Unbuildable(MapEnvironment terrain, IGameFiles files)
-    {
-        var not = (files.Table("TerrainArt/Terrain.slk") ?? [])
-            .Where(row => row.Columns.GetValueOrDefault("buildable") == "0")
-            .Select(row => row.Id)
-            .ToHashSet(StringComparer.Ordinal);
-        return [.. terrain.TerrainTypes.Select(type => not.Contains(((int)type).ToRawcode()))];
-    }
+    /// <summary>The cell a ground tile makes where it is dry, from the columns of its row in <c>TerrainArt\Terrain.slk</c>.</summary>
+    public static byte GroundOf(Func<string, string> column) => (byte)(Dry
+        | (column("walkable") == "0" ? NotWalkable : 0)
+        | (column("flyable") == "0" ? NotFlyable : 0)
+        | (column("buildable") == "0" ? NotBuildable : 0));
 
     /// <summary>Works the cells of some tiles out again, as many of them as are on the map.</summary>
     /// <param name="cells">The map's cells, a byte each, row by row from the bottom left.</param>
@@ -128,40 +122,43 @@ public sealed class Pathing(
             return Boundary;
         }
 
-        if ((mark & Bridge) != 0)
-        {
-            return 0;
-        }
-
-        if ((mark & Doodad) != 0)
-        {
-            return (byte)(Dry | (mark & 0xFF) | ((mark & NotWalkable) != 0 ? Solid : 0));
-        }
-
-        // The depth at the cell's middle: water and ground each blended over the tile.
-        var near = Nearest(x, y);
-        var depth = near.IsWater ? DepthAt(column, row, ((x % 4) + 0.5f) / 4f, ((y % 4) + 0.5f) / 4f) : 0f;
-        if (depth > DeepWater)
-        {
-            return NotWalkable | NotBuildable;
-        }
-
-        if (cliffs.Blocks(column, row))
-        {
-            return Solid | Dry | NotBuildable | NotWalkable;
-        }
-
-        var cell = near.Texture < unbuildable.Count && unbuildable[near.Texture] ? Dry | NotBuildable : Dry;
-        return (byte)(depth > Shore ? NotBuildable : depth > 0 ? cell | NotBuildable : cell);
+        var under = (mark & Bridge) != 0 ? 0 : Ground(x, y);
+        return (byte)(under | (mark & 0xFF) | ((mark & NotWalkable) != 0 ? Dry | Solid : 0));
     }
 
-    private float DepthAt(int column, int row, float across, float up)
+    // A cell without what stands on it.
+    private byte Ground(int x, int y)
     {
-        float Blend(Func<int, int, float> at) =>
-            ((1 - up) * (((1 - across) * at(column, row)) + (across * at(column + 1, row))))
-            + (up * (((1 - across) * at(column, row + 1)) + (across * at(column + 1, row + 1))));
-        return Blend((x, y) => (Corner(x, y).WaterHeight * 128f) + waterLevel) - Blend(grid.Ground);
+        var (column, row) = (x / CellsAcross, y / CellsAcross);
+        var depth = DepthAt((x + 2) / CellsAcross, (y + 2) / CellsAcross);
+        if (depth > 0 && water.Impassable)
+        {
+            return Impassable;
+        }
+
+        // Shallow water is swum in where it goes down a cliff into the deep: there the tile has no dry corner.
+        var wet = depth > 0 && DepthAt(column, row) > 0 && DepthAt(column + 1, row) > 0 && DepthAt(column, row + 1) > 0
+            && DepthAt(column + 1, row + 1) > 0;
+        var cliff = cliffs.Blocks(column, row);
+        if (depth > DeepWater || (cliff && wet))
+        {
+            return Swimmable;
+        }
+
+        if (cliff)
+        {
+            return Impassable;
+        }
+
+        var texture = Nearest(x, y).Texture;
+        var ground = texture < grounds.Count ? grounds[texture] : Dry;
+        return wet ? NotBuildable : depth > 0 ? (byte)(ground | NotBuildable) : ground;
     }
+
+    // How deep the water is at a corner; 0 where there is none.
+    private float DepthAt(int column, int row) => Corner(column, row) is { IsWater: true } corner
+        ? MathF.Max((corner.WaterHeight * 128f) + water.Height - grid.Ground(column, row), 0)
+        : 0;
 
     private bool Outside(int column, int row) => margins != null
         && (column < margins.Left || column >= terrain.Width - margins.Right
@@ -206,10 +203,10 @@ public sealed class Pathing(
                     _ => (y, picture.Width - 1 - x),
                 };
                 (x, y) = (left + x, bottom + y);
-                if ((bits != 0 || stamp.Bridge) && x >= 0 && x < _across && y >= 0)
+                if (bits != 0 && x >= 0 && x < _across && y >= 0)
                 {
                     var index = (y * _across) + x;
-                    marks[index] = marks.GetValueOrDefault(index) | bits | (stamp.Bridge ? Bridge : Doodad);
+                    marks[index] = stamp.Bridge ? Bridge : marks.GetValueOrDefault(index) | bits;
                 }
             }
         }

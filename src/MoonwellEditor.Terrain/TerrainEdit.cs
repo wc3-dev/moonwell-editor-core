@@ -289,17 +289,17 @@ internal sealed class TerrainEdit
         }
 
         var before = _step.Ground?.Before.Terrain ?? after;
-        var (unbuildable, wasUnbuildable) = (_state.Unbuildable(after), _state.Unbuildable(before));
+        var (grounds, wereGrounds) = (_state.Grounds(after), _state.Grounds(before));
         var changed = _step.Ground == null ? _step.Corners.Keys : Enumerable.Range(0, after.TerrainTiles.Count);
         return changed.Where(index =>
         {
             var was = _step.Corners.TryGetValue(index, out var swap) ? swap.Before : before.TerrainTiles[index];
-            return WalkOf(was, wasUnbuildable) != WalkOf(after.TerrainTiles[index], unbuildable);
+            return WalkOf(was, wereGrounds) != WalkOf(after.TerrainTiles[index], grounds);
         });
 
-        static (float, int, bool, bool, float, bool, bool, bool) WalkOf(TerrainTile corner, IReadOnlyList<bool> unbuildable) => (
+        static (float, int, bool, bool, float, bool, bool, byte?) WalkOf(TerrainTile corner, IReadOnlyList<byte> grounds) => (
             corner.Height, corner.CliffLevel, corner.IsRamp, corner.IsWater, corner.WaterHeight, corner.IsBlighted, corner.IsBoundary,
-            corner.Texture < unbuildable.Count && unbuildable[corner.Texture]);
+            corner.Texture < grounds.Count ? grounds[corner.Texture] : null);
     }
 
     // Works the pathing out again round the corners changed, and under the doodads and bridges changed, where they were and where

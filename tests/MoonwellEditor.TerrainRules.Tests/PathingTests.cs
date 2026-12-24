@@ -6,9 +6,12 @@ namespace MoonwellEditor.TerrainRules.Tests;
 
 public sealed class PathingTests
 {
-    private const float WaterLevel = -89.6f;
+    private const float WaterHeight = -89.6f;
     private const byte Ground = 0x40;
+    private const byte Unbuildable = 0x48;
     private const byte Cliff = 0xCA;
+    private const byte Shallow = 0x08;
+    private const byte Deep = 0x0A;
 
     [Fact]
     public void Flat_ground_is_for_all_and_a_tile_nothing_can_be_built_on_says_so()
@@ -16,12 +19,21 @@ public sealed class PathingTests
         var terrain = Grids.Flat(3, 2);
         terrain.At(2, 0).Texture = terrain.At(2, 1).Texture = 1;
 
-        var cells = Of(terrain, unbuildable: [false, true]).All();
+        var cells = Of(terrain, grounds: [Ground, Unbuildable]).All();
 
         Assert.Equal(8 * 4, cells.Length);
 
         // A cell goes by the corner nearest it: the last two cells of the second tile by the third column's.
-        Assert.Equal([Ground, Ground, Ground, Ground, Ground, Ground, 0x48, 0x48], cells[..8]);
+        Assert.Equal([Ground, Ground, Ground, Ground, Ground, Ground, Unbuildable, Unbuildable], cells[..8]);
+    }
+
+    [Fact]
+    public void A_ground_tile_says_what_nothing_does_on_it()
+    {
+        Assert.Equal(Ground, Pathing.GroundOf(column => column == "comment" ? "Dirt" : "1"));
+        Assert.Equal(Ground, Pathing.GroundOf(_ => ""));
+        Assert.Equal(Unbuildable, Pathing.GroundOf(column => column == "buildable" ? "0" : "1"));
+        Assert.Equal(0x4A, Pathing.GroundOf(column => column is "buildable" or "walkable" ? "0" : "1")); // Outland's abyss
     }
 
     [Fact]
@@ -35,20 +47,55 @@ public sealed class PathingTests
         Assert.Equal([0xCE, Ground, 0xCE, Ground], new[] { 0, 4, 8, 12 }.Select(cell => cells[cell]));
     }
 
+    // The water stands at 38.4 here: at 0 it is as deep as shallow water a level down is.
     [Theory]
-    [InlineData(-1f, 0x0A)] // 38.4 at level 2 and a level down, 166.4 with two: deep from 40
-    [InlineData(0f, 0x08)]
-    [InlineData(0.25f, 0x48)] // 6.4: too shallow to be wet, but nothing is built there
-    [InlineData(1f, Ground)]
-    public void Water_is_told_by_its_depth(float height, byte expected)
+    [InlineData(-13.5f, Shallow)] // 51.9
+    [InlineData(-13.75f, Deep)] // 52.15
+    [InlineData(0f, Shallow)]
+    [InlineData(38.25f, Shallow)]
+    [InlineData(38.5f, Ground)]
+    public void Water_is_told_by_its_depth(float ground, byte expected)
     {
-        var terrain = Grids.Flat(3, 3);
-        foreach (var corner in terrain.TerrainTiles)
-        {
-            (corner.IsWater, corner.WaterHeight, corner.Height) = (true, 1f, height);
-        }
+        var terrain = Wet(3, 3, ground);
 
         Assert.All(Of(terrain).All(), cell => Assert.Equal(expected, cell));
+    }
+
+    [Fact]
+    public void A_quarter_of_a_tile_is_as_deep_as_its_corner_and_no_shore_is_swum_along()
+    {
+        var terrain = Wet(3, 2, 0);
+        terrain.At(0, 0).Height = 1; // dry
+        terrain.At(2, 1).Height = -1; // 166.4 deep
+
+        Assert.Equal(",,,,ssDD/,,,,ssDD/..,,ssss/..,,ssss", Rows(Of(terrain).All(), 8));
+    }
+
+    // The deep a level down from the shallow, and two from the land.
+    [Theory]
+    [InlineData(1, "DDDD/DDDD/DDDD/DDDD")] // the shallow water goes down the cliff
+    [InlineData(2, "####/####/##DD/##DD")] // by land it does not
+    public void On_a_cliff_shallow_water_is_swum_in_when_all_of_the_tile_is_wet(int level, string expected)
+    {
+        var terrain = Wet(2, 2, 0);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.WaterHeight, corner.CliffLevel) = (0, 1);
+        }
+
+        terrain.At(1, 0).CliffLevel = 0;
+        (terrain.At(0, 1).CliffLevel, terrain.At(0, 1).IsWater) = (level, level == 1);
+
+        Assert.Equal(expected, Rows(Of(terrain).All(), 4));
+    }
+
+    [Fact]
+    public void Nothing_goes_in_Outlands_abyss()
+    {
+        var terrain = Wet(2, 2, 0);
+        terrain.At(0, 0).IsWater = false;
+
+        Assert.Equal("####/####/..##/..##", Rows(Of(terrain, impassable: true).All(), 4));
     }
 
     [Fact]
@@ -93,13 +140,27 @@ public sealed class PathingTests
     }
 
     [Fact]
-    public void Under_a_bridge_all_goes_even_where_its_picture_is_black()
+    public void On_a_bridge_all_goes_where_its_picture_is_not_black()
     {
-        var picture = Picture(2, 2, (_, _) => new Color(0, 0, 0));
+        var picture = Picture(4, 2, (x, _) => x == 0 ? new Color(0, 0, 0) : new Color(255, 0, 255));
 
-        var cells = Of(Grids.Flat(2, 2), stamps: [new PathingStamp(64, 64, 0, picture, true)]).All();
+        var cells = Of(Wet(2, 2, 0), stamps: [new PathingStamp(64, 64, MathF.PI * 1.5f, picture, true)]).All();
 
-        Assert.Equal([Ground, 0, 0, Ground], cells[4..8]);
+        Assert.Equal([Shallow, 0, 0, 0], cells[4..8]);
+    }
+
+    // World Editor adds what a doodad does not allow to what the water and the cliffs do not.
+    [Theory]
+    [InlineData(0, 0, Shallow)]
+    [InlineData(0, 255, Shallow)]
+    [InlineData(255, 255, Cliff)]
+    public void A_doodad_in_the_water_adds_to_it(byte red, byte blue, byte expected)
+    {
+        var picture = Picture(4, 4, (_, _) => new Color(red, 0, blue));
+
+        var cells = Of(Wet(2, 2, 0), stamps: [new PathingStamp(64, 64, 0, picture, false)]).All();
+
+        Assert.All(cells, cell => Assert.Equal(expected, cell));
     }
 
     [Fact]
@@ -116,16 +177,33 @@ public sealed class PathingTests
     private static Pathing Of(
         MapEnvironment terrain,
         RectangleMargins? margins = null,
-        IReadOnlyList<bool>? unbuildable = null,
-        IReadOnlyList<PathingStamp>? stamps = null) =>
+        IReadOnlyList<byte>? grounds = null,
+        IReadOnlyList<PathingStamp>? stamps = null,
+        bool impassable = false) =>
         new(
             terrain,
             margins,
-            TerrainGrid.From(terrain, WaterLevel),
+            TerrainGrid.From(terrain, WaterHeight),
             Cliffs.Of(terrain, new NoGameFiles(), GraphicsMode.Sd).Tiles,
-            WaterLevel,
-            unbuildable ?? [],
+            new MapWater(WaterHeight, impassable),
+            grounds ?? [],
             stamps ?? []);
+
+    // Water at 38.4 over all of a ground.
+    private static MapEnvironment Wet(int columns, int rows, float ground)
+    {
+        var terrain = Grids.Flat(columns, rows);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight, corner.Height) = (true, 1f, ground / 128f);
+        }
+
+        return terrain;
+    }
+
+    // The cells from the top row down.
+    private static string Rows(byte[] cells, int across) => string.Join('/', cells.Chunk(across).Reverse().Select(row => string.Concat(
+        row.Select(cell => cell switch { Ground => '.', Unbuildable => ',', Shallow => 's', Deep => 'D', Cliff => '#', _ => '?' }))));
 
     private static Rgba Picture(int width, int height, Func<int, int, Color> pixel)
     {
