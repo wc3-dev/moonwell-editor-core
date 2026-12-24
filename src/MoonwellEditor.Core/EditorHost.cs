@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MoonwellEditor.Files;
+using MoonwellEditor.Terminal;
 
 namespace MoonwellEditor.Core;
 
@@ -24,6 +25,9 @@ public sealed record EditorHost
 
     /// <summary>Asks the user for a folder or a file; null where there is no window.</summary>
     public IDialogs? Dialogs { get; init; }
+
+    /// <summary>Starts a shell of the terminal in a console; null where there is none, and so no terminal.</summary>
+    public StartConsole? Console { get; init; }
 
     /// <summary>Opens a folder or a file in the program the computer has for it.</summary>
     public Action<string> OpenPath { get; init; } =

@@ -17,6 +17,7 @@ file is the list of what a module may use.
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
+| Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -27,8 +28,9 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), its
-triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), and the
-window (`window`). Each is one class that derives from `Subject` in its own module, and lists
+triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
+window (`window`), and the terminal's shells (`terminal`). Each is one class that derives from `Subject` in its own module, and
+lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -71,6 +73,18 @@ The window starts in the colours of the last theme, and shows the page once that
 The window closes only when the page says so. It tells the page that the user wants it to (`window.closing`). The page answers
 `window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
 user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
+
+## The terminal
+
+A shell runs in a console (`IConsole`), and only Windows has one: the program hands over how to start one
+(`EditorHost.Console`). The development host has none, so there the terminal says that it is only in the window.
+
+- **What is typed is told, not asked** (`Command.Tell`): it comes too often to be answered. It goes ahead of a save that runs, as
+  the subject touches no map.
+- **Each shell is read on a thread of its own.** What it prints (`terminal.output`) can reach the page before the answer that it
+  has started; its end (`terminal.exit`) comes after all it printed.
+- **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
+  before it. The rest end with the core.
 
 ## The open map
 

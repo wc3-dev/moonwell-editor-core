@@ -328,7 +328,8 @@ public sealed class EditorCoreTests
         var subjects = page.Core.Subjects;
 
         Assert.Equal(
-            ["settings", "window", "gameData", "assets", "map", "objects", "terrain", "triggers"], subjects.Select(subject => subject.Name));
+            ["settings", "window", "gameData", "assets", "map", "objects", "terrain", "triggers", "terminal"],
+            subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
             .SelectMany(type => Enum.GetNames(type))

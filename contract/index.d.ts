@@ -190,6 +190,25 @@ export type Bridge = {
     files: Record<never, never>;
     errors: TriggersError;
   };
+  /** The shells of the terminal (mdlsvensson, 2026-11-01). Their messages have a line of their own: what is typed must not wait for a slow save. */
+  terminal: {
+    commands: {
+      closeAll: { args: Record<string, never>; answer: null };
+      shells: { args: Record<string, never>; answer: TerminalShell[] };
+      start: { args: StartShellArgs; answer: TerminalStarted };
+    };
+    tells: {
+      close: CloseShellArgs;
+      resize: TerminalSizeArgs;
+      write: TypedArgs;
+    };
+    events: {
+      exit: TerminalExit;
+      output: TerminalOutput;
+    };
+    files: Record<never, never>;
+    errors: TerminalError;
+  };
 };
 
 /** Every code a message can be refused with. */
@@ -630,6 +649,12 @@ export type ClipView = {
   rows: number;
   /** The things, about the copy's middle at 0, 0 and on a ground of height 0. */
   things: PlacedThing[];
+};
+
+/** What `terminal.close` takes. */
+export type CloseShellArgs = {
+  /** The shell that runs. */
+  id: number;
 };
 
 /** A new custom object that is a copy of another object. */
@@ -1887,6 +1912,16 @@ export type ShowArgs = {
   place?: string | null;
 };
 
+/** What `terminal.start` takes. */
+export type StartShellArgs = {
+  /** The shell, by its id. The first one found runs in place of one that is not there. */
+  shell: string;
+  /** The terminal's width in characters. */
+  columns: number;
+  /** Its height in lines. */
+  rows: number;
+};
+
 /** What a tool for the ground does at some points, as a part of a stroke: from the mouse button's press to its release. */
 export type StrokeArgs = {
   /** The stroke's number, another one for each: its parts are one edit. */
@@ -1903,6 +1938,53 @@ export type StrokeArgs = {
   cliffType?: number;
   /** Whether a tool for cliffs leaves the water. */
   keepWater?: boolean;
+};
+
+/** Why no shell started. */
+export type TerminalError = "noShell" | "shellFailed";
+
+/** A shell that has ended, after all it printed. */
+export type TerminalExit = {
+  /** The shell. */
+  id: number;
+  /** Its exit code. */
+  code: number;
+};
+
+/** What a shell printed. It can come before the answer that the shell has started. */
+export type TerminalOutput = {
+  /** The shell. */
+  id: number;
+  /** The text, with its colour codes. */
+  text: string;
+};
+
+/** A shell a terminal can run. */
+export type TerminalShell = {
+  /** What the settings remember it by (`pwsh`). */
+  id: string;
+  /** Its name to show. */
+  name: string;
+};
+
+/** What `terminal.resize` takes. */
+export type TerminalSizeArgs = {
+  /** The shell that runs. */
+  id: number;
+  /** Its new width in characters. */
+  columns: number;
+  /** Its new height in lines. */
+  rows: number;
+};
+
+/** A shell that has started. */
+export type TerminalStarted = {
+  /** What the other messages name it by. No other shell ever has it. */
+  id: number;
+  /** Which shell it is, by its id. */
+  shell: string;
+  /** Its name to show. */
+  name: string;
 };
 
 /** What has changed of the terrain since the page last asked, all of it as it is now: what it need not draw again is left out. */
@@ -2271,6 +2353,14 @@ export type TypeUse = {
   id: string;
   /** How many of the map's corners have it. */
   corners: number;
+};
+
+/** What `terminal.write` takes. */
+export type TypedArgs = {
+  /** The shell that runs. */
+  id: number;
+  /** What was typed. */
+  text: string;
 };
 
 /** A unit's shadow image, the picture Classic lays flat on the ground under it (`ushu`, `ushx`, `ushy`, `ushw`, `ushh`, `ushr`). */

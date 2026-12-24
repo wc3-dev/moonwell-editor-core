@@ -5,6 +5,7 @@ using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
+using MoonwellEditor.Terminal;
 using MoonwellEditor.Terrain;
 using GameData = MoonwellEditor.Files.Game.GameData;
 
@@ -22,6 +23,7 @@ public sealed class EditorCore : IDisposable
     private readonly GameDataSubject _game;
     private readonly GameFunctions _functions;
     private readonly MapSubject _map;
+    private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
 
@@ -38,6 +40,7 @@ public sealed class EditorCore : IDisposable
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
         _map.Changed += state => _dirty = state.Dirty;
+        _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
             new SettingsSubject(_settings, host.OpenPath),
@@ -48,6 +51,7 @@ public sealed class EditorCore : IDisposable
             new ObjectsSubject(_map),
             new TerrainSubject(_map),
             new TriggersSubject(_map, _functions),
+            _terminal,
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -94,11 +98,12 @@ public sealed class EditorCore : IDisposable
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => _runner.Idle();
 
-    /// <summary>Takes no more messages, and closes the game's files.</summary>
+    /// <summary>Takes no more messages, ends the terminal's shells, and closes the game's files.</summary>
     public void Dispose()
     {
         _settings.Dispose();
         _runner.Dispose();
+        _terminal.Dispose();
         _assets.Dispose();
     }
 

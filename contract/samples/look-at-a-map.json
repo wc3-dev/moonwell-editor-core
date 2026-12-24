@@ -3,6 +3,8 @@
   {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":true,"error":null,"version":2,"game":null}},
   {"command":"settings.files","args":{}},
   {"ok":true,"result":{"folder":"C:\\Users\\name\\.moonwell","settings":null,"hotkeys":null,"state":null,"themes":[],"unreadable":[]}},
+  {"command":"terminal.closeAll","args":{}},
+  {"ok":true,"result":null},
   {"command":"window.state","args":{}},
   {"ok":true,"result":null},
   {"command":"window.about","args":{}},

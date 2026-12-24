@@ -135,6 +135,7 @@ public static class Samples
     private static async Task Start(Page page)
     {
         await page.Ask("settings.files");
+        await page.Ask("terminal.closeAll");
         await page.Ask("window.state");
         await page.Ask("window.about");
         await page.Ask("gameData.state");
