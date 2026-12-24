@@ -85,7 +85,7 @@ internal static class ParameterTypes
 
     /// <summary>
     /// A typed value as World Editor stores it: a number without a plus or zeros it does not need, as JASS takes one that starts
-    /// with a zero for octal, and a real with two decimals at least.
+    /// with a zero for octal, and a real with two decimals. More of them, which no map of World Editor's has, are kept.
     /// </summary>
     public static string Stored(string type, string value)
     {
