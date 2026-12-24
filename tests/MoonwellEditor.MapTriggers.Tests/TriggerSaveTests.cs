@@ -249,6 +249,40 @@ public sealed class TriggerSaveTests
         Assert.Equal(Unspaced(script), Unspaced(map.Script));
     }
 
+    // As World Editor 3.0.1 has it (2026-12-24): the part for triggers is only there when one of them is on.
+    [InstallTheory]
+    [InlineData(InstallMaps.LostTemple)]
+    [InlineData(InstallMaps.EkrezemsMaze)]
+    public void A_map_whose_triggers_all_went_takes_placed_things_and_triggers_as_before(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var before = map.Script;
+        var triggers = map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).Select(item => item.Id).ToList();
+
+        map.Triggers.Edit(edits => triggers.ForEach(trigger => edits.SetOptions(trigger, new TriggerOptions(Enabled: false))));
+        Assert.Equal("", map.Save());
+        Assert.DoesNotMatch(@"//\*  Triggers\n|InitTrig_|InitCustomTriggers", map.Script);
+        Assert.Contains("gg_trg_", map.Script);
+
+        map.Triggers.Edit(edits => triggers.ForEach(edits.Delete));
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("gg_trg_", map.Script);
+
+        var without = map.Script;
+        map.Regions(regions => regions.Add(new Region { Name = "New one", Left = -64f, Bottom = -32f, Right = 64f, Top = 32f, AmbientSound = "" }));
+        Assert.Equal("", map.Save());
+        Assert.Matches(@"function CreateRegions(?s:.*)gg_rct_New_one = Rect(?s:.*)function InitCustomPlayerSlots", map.Script);
+
+        map.Regions(regions => regions.RemoveAt(regions.Count - 1));
+        Assert.Equal("", map.Save());
+        Assert.Equal(without, map.Script);
+
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        Assert.Equal("", map.Save());
+        Assert.Equal(before, map.Script);
+    }
+
     [InstallFact]
     public void A_script_a_failed_save_did_not_write_is_written_by_the_next_save()
     {
