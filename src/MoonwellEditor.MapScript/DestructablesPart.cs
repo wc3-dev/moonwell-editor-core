@@ -104,9 +104,9 @@ internal sealed class DestructablesPart : PlacedPart
     // Name is the variable the destructable is made into.
     private static void One(IndentedTextWriter writer, PlacedFiles files, DoodadData each, int place, string name)
     {
-        // World Editor gives a destructable its pitch and roll too since the file has them, and its colour since 2.0.
+        // World Editor gives a destructable its pitch and roll too since the file has them, and its colour since 3.0.
         var turned = files.Doodads!.FormatVersion >= MapWidgetsFormatVersion.v12;
-        var colored = turned && files.Editor2;
+        var colored = turned && files.Editor3;
         var dead = each.Life == 0;
         var raised = each.State.HasFlag(DoodadState.WithZ);
         var skin = each.SkinId == 0 ? each.TypeId : each.SkinId;

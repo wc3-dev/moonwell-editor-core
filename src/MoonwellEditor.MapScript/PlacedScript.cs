@@ -323,7 +323,7 @@ public static partial class PlacedScript
                 return true;
             }
 
-            // An item is made into nothing, or by World Editor 2.0 and later into i, which gets its colour in the next line.
+            // An item is made into nothing, or by World Editor 3.0 and later into i, which gets its colour in the next line.
             if (text.StartsWith($"{set}i = ", StringComparison.Ordinal))
             {
                 script.Lines.Insert(i + 1, $"{indent}{set}{name} = i");
