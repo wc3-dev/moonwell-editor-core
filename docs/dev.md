@@ -210,7 +210,8 @@ it with what World Editor wrote for them. Its versions differ in some natives, s
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same.
+saved all the same. Code stays out too when most of the script's triggers are not in the map's trigger files: a protected map
+has its triggers in the script alone, and would lose them.
 
 A folder's save that fails can leave the script ahead of its files. `TriggersPart` keeps what it was made from until a save has
 written everything, so the next one can take back an edit that was undone meanwhile.

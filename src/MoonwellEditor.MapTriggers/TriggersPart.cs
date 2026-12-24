@@ -114,7 +114,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         var edited = _document is { } document && (last != null || !document.State.SameTriggers(_saved!)) ? document : null;
         if (changed.Count > 0 || edited != null)
         {
-            WriteScript(save, Before, changed, edited);
+            WriteScript(save, Before, changed, edited, last == null ? _saved?.ScriptNames : null);
         }
 
         // World Editor saves a map whose script has errors too: the files hold the triggers, whatever became of the script.
@@ -149,7 +149,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         return reader.ReadMapInfo();
     }
 
-    private void WriteScript(SaveFiles save, Func<string, byte[]?> before, IReadOnlySet<string> changed, TriggerDocument? triggers)
+    // The names are those of the triggers as they were saved; null when the script was made from others.
+    private void WriteScript(
+        SaveFiles save, Func<string, byte[]?> before, IReadOnlySet<string> changed, TriggerDocument? triggers, IReadOnlySet<string>? names)
     {
         if (ScriptOf(save, triggers != null, out var problem) is not var (info, name, text))
         {
@@ -161,7 +163,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             return;
         }
 
-        var code = triggers?.Code(info, out problem);
+        var code = triggers?.Code(info, out problem) is { } made ? made with { Before = names } : null;
         var objects = new ScriptObjects(map.Part<ObjectsPart>());
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, before) : objects;
         var change = PlacedScript.Write(

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MoonwellEditor.MapScript;
 using War3Net.Build.Script;
 
 namespace MoonwellEditor.Triggers;
@@ -39,6 +40,10 @@ public sealed record TriggerState
     /// <summary>The triggers that have a text of their own in the file: all but the comments.</summary>
     internal IEnumerable<TriggerDefinition> WithCode =>
         Items.OfType<TriggerDefinition>().Where(trigger => trigger.Type != TriggerItemType.Comment);
+
+    /// <summary>The variables a script made from this has for its triggers.</summary>
+    public IReadOnlySet<string> ScriptNames =>
+        Live.OfType<TriggerDefinition>().Select(trigger => TriggerNames.Trigger(trigger.Name)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The top of the tree; null when the file has none.</summary>
     internal TriggerItem? Root => Items.FirstOrDefault(item => item.Type == TriggerItemType.RootCategory);

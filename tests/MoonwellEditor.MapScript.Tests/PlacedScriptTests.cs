@@ -283,6 +283,30 @@ public sealed class PlacedScriptTests
         Assert.Equal(SmallMap.Script, change.Text);
     }
 
+    // A protected map has no trigger files. In the scripts of some 660 other maps every trigger was in the map's files.
+    [Fact]
+    public void Triggers_do_not_take_the_place_of_ones_the_maps_files_never_had()
+    {
+        var file = SmallMap.File(MapUnits.FileName);
+        var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, file, file, SmallMap.Code()).Text!;
+
+        Assert.Equal([Texts.Get("script.triggersKept", ("reason", Texts.Get("script.triggersLost")))], Over(script).Notes);
+        Assert.Null(Over(script).Text);
+        Assert.Null(Over(script, "gg_trg_Other").Text);
+        Assert.Contains("gg_trg_New = nil", Over(script, "gg_trg_Kill").Text);
+        Assert.Contains("gg_trg_New = nil", Over(SmallMap.Script).Text);
+
+        // As the editor before this one named "Go!".
+        var older = script.Replace("gg_trg_Kill", "gg_trg_Go_", StringComparison.Ordinal);
+        Assert.Contains("gg_trg_New = nil", Over(older, "gg_trg_Go_u").Text);
+
+        ScriptChange Over(string script, params string[] before)
+        {
+            var code = SmallMap.Code() with { TriggerVariables = ["gg_trg_New = nil"], Before = before.ToHashSet() };
+            return SmallMap.Save(script, MapUnits.FileName, file, file, code);
+        }
+    }
+
     [Fact]
     public void The_maps_own_code_goes_after_the_functions_that_make_things_and_the_scripts_before_them()
     {

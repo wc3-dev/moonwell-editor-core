@@ -241,6 +241,17 @@ public static partial class PlacedScript
     // does not have, as in a comment.
     private static string? Put(Script script, TriggerCode triggers, PlacedFiles files, IReadOnlySet<string> all)
     {
+        // A protected map has its triggers in its script alone, where they would all be lost. The editor before this one wrote
+        // no u behind a name that ends in a _.
+        if (triggers.Before is { } known)
+        {
+            var has = script.Variables("gg_trg_").Select(at => Script.NameIn(script.Lines[at])).ToList();
+            if (has.Count(name => known.Contains(name) || known.Contains(name + "u")) * 2 < has.Count)
+            {
+                return Texts.Get("script.triggersLost");
+            }
+        }
+
         var (set, declared) = (script.SetThings(), script.DeclaredThings());
         foreach (var name in all.Order(StringComparer.Ordinal))
         {
