@@ -6,7 +6,9 @@ namespace MoonwellEditor.MapScript;
 /// <param name="InitGlobals">The function <c>InitGlobals</c>.</param>
 /// <param name="Header">The map's own script.</param>
 /// <param name="Scripts">The custom script items, one after another.</param>
-/// <param name="Functions">The triggers' functions and those that start them, each with a blank line after it.</param>
+/// <param name="Functions">
+/// The triggers' functions and those that start them, each with a blank line after it; the user's own code ends as its text does.
+/// </param>
 /// <param name="Starts">Whether <c>InitCustomTriggers</c> is one of them.</param>
 /// <param name="RunsAtStart">Whether <c>RunInitializationTriggers</c> is.</param>
 /// <param name="Placed">

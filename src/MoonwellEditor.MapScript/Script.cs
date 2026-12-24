@@ -246,7 +246,7 @@ internal sealed partial class Script
         else
         {
             Replace(triggers, ["", .. code.Functions]);
-            Replace(custom, code.Header.Count > 0 ? [.. code.Header, "", .. code.Scripts] : code.Scripts.Count > 0 ? code.Scripts : [""]);
+            Replace(custom, code.Header.Count > 0 || code.Scripts.Count > 0 ? [.. code.Header, .. code.Scripts] : [""]);
         }
 
         if (Function("InitGlobals") is { } initGlobals)

@@ -106,9 +106,9 @@ public sealed partial class TriggerScriptTests
             //***************************************************************************
             function Top takes nothing returns nothing
             endfunction
-
             function Hello takes nothing returns nothing
             endfunction
+
 
             //***
             """.ReplaceLineEndings("\n"),
@@ -260,13 +260,13 @@ public sealed partial class TriggerScriptTests
     {
         var trial = new Trial("Maps/FrozenThrone/Scenario/(6)BomberCommand.w3x");
         var custom = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Custom);
-        trial.Edit(edits => edits.SetOptions(custom.Id, new TriggerOptions(Description: "First\nSecond")));
+        trial.Edit(edits => edits.SetOptions(custom.Id, new TriggerOptions(Description: "First\n\nSecond")));
         trial.Edit(edits => edits.SetCode(custom.Id, trial.View(custom.Id).Code + "\n//   my own\n\n\n"));
 
         var written = Written(trial);
 
         Assert.Contains($"\n// Trigger: {custom.Name}\n//\n// First\n// Second\n//====", written);
-        Assert.Contains("\n//   my own\n\n//====", written);
+        Assert.Contains("\n//   my own\n\n\n\n//====", written);
     }
 
     [InstallFact]
@@ -338,7 +338,7 @@ public sealed partial class TriggerScriptTests
 
             endfunction
             """.ReplaceLineEndings("\n"),
-            Regex.Replace(written, @"(?m)^[ ]+$", ""));
+            written);
         Assert.Contains("\n    call InitBlizzard(  )\n    call InitGlobals(  )\n    call InitCustomTriggers(  )\n", written);
     }
 

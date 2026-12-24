@@ -15,28 +15,26 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
     [InstallFact]
     public void A_jass_map_that_was_not_edited_gets_its_own_script_back()
     {
-        var (maps, differ) = Compare(InstallMaps.All.Select(map => (map, InstallMaps.Open(map))), ScriptLanguage.Jass, Plain);
+        var (maps, differ) = Compare(InstallMaps.All.Select(map => (map, InstallMaps.Open(map))), ScriptLanguage.Jass);
 
         Assert.True(maps > 200);
         Assert.Equal(["Maps/FrozenThrone/Scenario/(10)Skibi'sCastleTD.w3x"], differ);
     }
 
     // The maps with the most triggers there are, from World Editor 1.32 to 3.0. The Reforged ones that differ have helpers as
-    // in Skibi's Castle TD. Of the others Human07, War3XBonusCredits and Human06 have one blank line less, Orc01 a comment
-    // without a text, Undead06 an ability the game has another of now, and OrcX02 names destructables, which nothing here
-    // knows.
+    // in Skibi's Castle TD. Of the others Orc01 has a comment without a text, which World Editor writes as "ERROR", Undead06 an
+    // ability the game has another of now, and OrcX02 names destructables, which nothing here knows.
     [InstallFact]
     public void A_campaign_map_that_was_not_edited_gets_its_own_script_back()
     {
         string[] known =
         [
-            "Classic/ROC/Human07", "Classic/ROC/Orc01", "Classic/ROC/Undead06", "Classic/TFT/OrcX02", "Classic/TFT/War3XBonusCredits",
-            "Reforged/ROC/Human06", "Reforged/ROC/Undead02", "Reforged/TFT/NightElfX02", "Reforged/TFT/NightElfX05",
-            "Reforged/TFT/NightElfX07", "Reforged/TFT/NightElfX08", "Reforged/TFT/UndeadX03", "Reforged/TFT/UndeadX04",
-            "Reforged/TFT/UndeadX05", "Reforged/TFT/UndeadX06",
+            "Classic/ROC/Orc01", "Classic/ROC/Undead06", "Classic/TFT/OrcX02", "Reforged/ROC/Undead02", "Reforged/TFT/NightElfX02",
+            "Reforged/TFT/NightElfX05", "Reforged/TFT/NightElfX07", "Reforged/TFT/NightElfX08", "Reforged/TFT/UndeadX03",
+            "Reforged/TFT/UndeadX04", "Reforged/TFT/UndeadX05", "Reforged/TFT/UndeadX06",
         ];
 
-        var (maps, differ) = Compare(InstallMaps.Campaigns.Select(map => (map, InstallMaps.Open(map))), ScriptLanguage.Jass, Plain);
+        var (maps, differ) = Compare(InstallMaps.Campaigns.Select(map => (map, InstallMaps.Open(map))), ScriptLanguage.Jass);
 
         Assert.True(maps > 60);
         Assert.Empty(differ.Select(map => Path.ChangeExtension(map, null)["Campaign/".Length..]).Except(known));
@@ -51,28 +49,13 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
             ? Directory.GetFiles(folder, "*.w3?").Select(file => (file, MapStore.Open(file)))
             : [];
 
-        // Some community maps' Lua has its functions indented; what is written has World Editor's form of today.
-        var (maps, differ) = Compare(
-            InstallMaps.All.Select(map => (map, InstallMaps.Open(map))).Concat(more),
-            ScriptLanguage.Lua,
-            script => script.Contains("\nfunction main()\n    ", StringComparison.Ordinal) ? Indents().Replace(script, "") : script);
+        var (maps, differ) = Compare(InstallMaps.All.Select(map => (map, InstallMaps.Open(map))).Concat(more), ScriptLanguage.Lua);
 
         Assert.True(maps >= 49);
         Assert.Empty(differ);
     }
 
-    // World Editor's versions differ in spaces inside parentheses, in blank lines and in the empty lines of a trigger's comment,
-    // and an older one has no unused local in InitGlobals.
-    private static string Plain(string script)
-    {
-        script = TrailingSpaces().Replace(script, "\n").Trim();
-        script = script.Replace("nothing\n    local integer i = 0\n    set udg_", "nothing\n    set udg_", StringComparison.Ordinal);
-        script = BlankLines().Replace(EmptyComments().Replace(script, ""), "\n\n");
-        return BeforeClose().Replace(AfterOpen().Replace(script, "("), ")");
-    }
-
-    private (int Maps, IReadOnlyList<string> Differ) Compare(
-        IEnumerable<(string Name, IMapStore Store)> maps, ScriptLanguage language, Func<string, string> normal)
+    private (int Maps, IReadOnlyList<string> Differ) Compare(IEnumerable<(string Name, IMapStore Store)> maps, ScriptLanguage language)
     {
         var compared = 0;
         var differ = new ConcurrentBag<string>();
@@ -98,23 +81,14 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
         });
         return (compared, [.. differ]);
 
-        string[] Lines(string script) => normal(script.Replace("\r\n", "\n", StringComparison.Ordinal)).Split('\n');
+        // Some community maps' Lua has its functions indented; what is written has World Editor's form of today.
+        string[] Lines(string script)
+        {
+            script = script.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var indented = script.Contains("\nfunction main()\n    ", StringComparison.Ordinal);
+            return (indented ? Indents().Replace(script, "") : script).Split('\n');
+        }
     }
-
-    [GeneratedRegex(@"[ \t]+\n")]
-    private static partial Regex TrailingSpaces();
-
-    [GeneratedRegex(@"\n//(?=\n)")]
-    private static partial Regex EmptyComments();
-
-    [GeneratedRegex(@"\n{3,}")]
-    private static partial Regex BlankLines();
-
-    [GeneratedRegex(@"\([ ]+")]
-    private static partial Regex AfterOpen();
-
-    [GeneratedRegex(@"[ ]+\)")]
-    private static partial Regex BeforeClose();
 
     [GeneratedRegex(@"(?m)^[ \t]+")]
     private static partial Regex Indents();
