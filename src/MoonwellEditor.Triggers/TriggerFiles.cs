@@ -158,10 +158,14 @@ internal static class ItemIds
     /// <summary>The id of an item.</summary>
     public static int Of(TriggerItemType type, int number) => ((int)Enum.Parse<TriggerItemTypeId>(type.ToString()) << 24) | number;
 
-    /// <summary>The first id of a type that no item has, deleted ones included.</summary>
+    /// <summary>
+    /// The first id of a type that no item has, deleted ones included: World Editor drops an item with the id of one, and all
+    /// that is in it. A file lists the deleted ones by their numbers alone, without the type.
+    /// </summary>
     public static int Free(TriggerItemType type, IEnumerable<TriggerItem> items)
     {
-        var used = items.Where(item => item.Type == type).Select(item => item.Id).ToHashSet();
-        return Enumerable.Range(0, int.MaxValue).Select(number => Of(type, number)).First(id => !used.Contains(id));
+        const int Number = 0xFFFFFF;
+        var used = items.Where(item => item.Type == type).Select(item => item.Id & Number).ToHashSet();
+        return Of(type, Enumerable.Range(0, Number).First(number => !used.Contains(number)));
     }
 }

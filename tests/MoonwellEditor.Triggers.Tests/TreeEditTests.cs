@@ -28,6 +28,21 @@ public sealed class TreeEditTests
     }
 
     [InstallFact]
+    public void A_new_item_takes_no_id_of_a_deleted_one()
+    {
+        // Lost Temple's file has category 2, and says that category 1 was deleted.
+        var trial = new Trial();
+        Assert.Equal(0x02000002, trial.Category);
+
+        int[] categories = [trial.Add(TriggerItemKind.Category, trial.Root), trial.Add(TriggerItemKind.Category, trial.Root)];
+
+        Assert.Equal([0x02000000, 0x02000003], categories);
+        var written = trial.Written();
+        Assert.Equal([1], written.TriggerItems.OfType<DeletedTriggerItem>().Select(item => item.Id));
+        Assert.Equal(4, written.TriggerItemCounts[TriggerItemType.Category]);
+    }
+
+    [InstallFact]
     public void A_new_trigger_takes_no_name_another_has_in_the_script()
     {
         var trial = new Trial();
