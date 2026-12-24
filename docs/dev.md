@@ -198,6 +198,8 @@ script.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
   banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+- The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
+  the triggers right behind it. A map with no trigger on has no part for them.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
