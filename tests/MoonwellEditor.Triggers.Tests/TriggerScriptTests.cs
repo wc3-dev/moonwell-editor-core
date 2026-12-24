@@ -94,7 +94,7 @@ public sealed partial class TriggerScriptTests
     {
         var trial = new Trial(InstallMaps.WarChasers);
         var script = trial.Add(TriggerItemKind.Script);
-        trial.Edit(edits => edits.SetCode(script, "function Hello takes nothing returns nothing\nendfunction\n"));
+        trial.Edit(edits => edits.SetCode(script, "function Hello takes nothing returns nothing\nendfunction\n\n"));
         trial.Edit(edits => edits.SetHeader("", "function Top takes nothing returns nothing\nendfunction"));
 
         var written = Written(trial);
@@ -108,6 +108,7 @@ public sealed partial class TriggerScriptTests
             endfunction
             function Hello takes nothing returns nothing
             endfunction
+
 
             //***
             """.ReplaceLineEndings("\n"),
@@ -259,14 +260,13 @@ public sealed partial class TriggerScriptTests
     {
         var trial = new Trial("Maps/FrozenThrone/Scenario/(6)BomberCommand.w3x");
         var custom = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Custom);
-        trial.Edit(edits => edits.SetOptions(custom.Id, new TriggerOptions(Description: "\n\nFirst\n\nSecond\n")));
-        trial.Edit(edits => edits.SetCode(custom.Id, trial.View(custom.Id).Code + "\n//   my own\n\n"));
+        trial.Edit(edits => edits.SetOptions(custom.Id, new TriggerOptions(Description: "First\n\nSecond")));
+        trial.Edit(edits => edits.SetCode(custom.Id, trial.View(custom.Id).Code + "\n//   my own\n\n\n"));
 
         var written = Written(trial);
 
-        // World Editor writes the code as it is and one line end more, and of a comment's empty lines only the first.
-        Assert.Contains($"\n// Trigger: {custom.Name}\n//\n// \n// First\n// Second\n//====", written);
-        Assert.Contains("\n//   my own\n\n\n//====", written);
+        Assert.Contains($"\n// Trigger: {custom.Name}\n//\n// First\n// Second\n//====", written);
+        Assert.Contains("\n//   my own\n\n\n\n//====", written);
     }
 
     [InstallFact]

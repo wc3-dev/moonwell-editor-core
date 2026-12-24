@@ -22,14 +22,14 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
     }
 
     // The maps with the most triggers there are, from World Editor 1.32 to 3.0. The Reforged ones that differ have helpers as
-    // in Skibi's Castle TD (War3Net cannot read the info of those in today's install). Of the others Undead06 has an ability
-    // the game has another of now, and OrcX02 names destructables, which nothing here knows.
+    // in Skibi's Castle TD. Of the others Orc01 has a comment without a text, which World Editor writes as "ERROR", Undead06 an
+    // ability the game has another of now, and OrcX02 names destructables, which nothing here knows.
     [InstallFact]
     public void A_campaign_map_that_was_not_edited_gets_its_own_script_back()
     {
         string[] known =
         [
-            "Classic/ROC/Undead06", "Classic/TFT/OrcX02", "Reforged/ROC/Undead02", "Reforged/TFT/NightElfX02",
+            "Classic/ROC/Orc01", "Classic/ROC/Undead06", "Classic/TFT/OrcX02", "Reforged/ROC/Undead02", "Reforged/TFT/NightElfX02",
             "Reforged/TFT/NightElfX05", "Reforged/TFT/NightElfX07", "Reforged/TFT/NightElfX08", "Reforged/TFT/UndeadX03",
             "Reforged/TFT/UndeadX04", "Reforged/TFT/UndeadX05", "Reforged/TFT/UndeadX06",
         ];
@@ -55,9 +55,7 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
         Assert.Empty(differ);
     }
 
-    // Compares every line. Some community maps' Lua has its functions indented; what is written has World Editor's form of today.
-    private (int Maps, IReadOnlyList<string> Differ) Compare(
-        IEnumerable<(string Name, IMapStore Store)> maps, ScriptLanguage language)
+    private (int Maps, IReadOnlyList<string> Differ) Compare(IEnumerable<(string Name, IMapStore Store)> maps, ScriptLanguage language)
     {
         var compared = 0;
         var differ = new ConcurrentBag<string>();
@@ -83,10 +81,12 @@ public sealed partial class InstallTriggerScriptsTests(ITestOutputHelper output)
         });
         return (compared, [.. differ]);
 
-        static string[] Lines(string script)
+        // Some community maps' Lua has its functions indented; what is written has World Editor's form of today.
+        string[] Lines(string script)
         {
             script = script.Replace("\r\n", "\n", StringComparison.Ordinal);
-            return (script.Contains("\nfunction main()\n    ", StringComparison.Ordinal) ? Indents().Replace(script, "") : script).Split('\n');
+            var indented = script.Contains("\nfunction main()\n    ", StringComparison.Ordinal);
+            return (indented ? Indents().Replace(script, "") : script).Split('\n');
         }
     }
 

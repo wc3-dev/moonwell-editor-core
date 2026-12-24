@@ -66,7 +66,7 @@ internal sealed partial class TriggerScript
                     .Select(name => script.Global("trigger", name, "null")),
             ],
             script.InitGlobals(),
-            header.Length == 0 ? [] : ScriptText.Lines(header),
+            script._lua ? ScriptText.Trimmed(header) : header.Length == 0 ? [] : ScriptText.Lines(header),
             [.. own.SelectMany(ScriptText.Lines)],
             [
                 .. on.SelectMany(script.Trigger),
@@ -97,13 +97,16 @@ internal sealed partial class TriggerScript
             ? trigger.RunOnMapInit
             : trigger.Functions.Exists(function => function is { Type: TriggerFunctionType.Event, IsEnabled: true, Name: AtStart }));
 
-    // Of the description's empty lines only the first line is written.
     private static List<string> Comment(TriggerDefinition trigger)
     {
-        string[] description = string.IsNullOrEmpty(trigger.Description)
-            ? []
-            : ["//", .. ScriptText.Lines(trigger.Description).Where((line, at) => at == 0 || line.Length > 0).Select(line => "// " + line)];
-        return [Rule, "// Trigger: " + trigger.Name, .. description, Rule];
+        if (string.IsNullOrEmpty(trigger.Description))
+        {
+            return [Rule, "// Trigger: " + trigger.Name, Rule];
+        }
+
+        // World Editor leaves its empty lines out, but for one that it starts with.
+        var lines = ScriptText.Lines(trigger.Description).Where((line, at) => at == 0 || line.Length > 0);
+        return [Rule, "// Trigger: " + trigger.Name, "//", .. lines.Select(line => "// " + line), Rule];
     }
 
     private string ScriptTypeOf(VariableDefinition variable) => _catalog.Type(variable.Type)?.Script ?? variable.Type;
@@ -163,14 +166,15 @@ internal sealed partial class TriggerScript
         : value == null ? $"    {type,-23} {name}"
         : $"    {type,-23} {name,-26} = {value}";
 
-    // The loops' local is there for any array, also one whose type starts with nothing. Lua has a blank line after it.
+    // World Editor's JASS has the loops' local for any array, also one that starts with nothing and needs no loop. Its Lua has it
+    // only for a loop, and then a blank line.
     private List<string> InitGlobals()
     {
         var started = _state.Variables
             .Select(variable => (Variable: variable, Value: StartsWith(variable)))
             .Where(each => each.Value != null)
             .ToList();
-        var local = _state.Variables.Any(variable => variable.IsArray);
+        var local = _lua ? started.Exists(each => each.Variable.IsArray) : _state.Variables.Any(variable => variable.IsArray);
         List<string> body =
         [
             .. local ? ["local integer i = 0", .. _lua ? [""] : System.Array.Empty<string>()] : System.Array.Empty<string>(),

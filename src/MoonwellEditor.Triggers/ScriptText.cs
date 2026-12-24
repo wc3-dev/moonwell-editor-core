@@ -19,6 +19,10 @@ internal static partial class ScriptText
     /// <summary>A text's lines. Some maps have a carriage return too many at a line's end: it stays there, as in their script.</summary>
     public static string[] Lines(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 
+    /// <summary>A text's lines, without the empty ones after it.</summary>
+    public static IReadOnlyList<string> Trimmed(string text) =>
+        [.. Lines(text).Reverse().SkipWhile(line => line.Length == 0).Reverse()];
+
     /// <summary>A script as World Editor stores it; the one it had when only line ends differ, as a page has its own.</summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.BadTriggerText"/>.</exception>
     public static string Stored(string script, string before)

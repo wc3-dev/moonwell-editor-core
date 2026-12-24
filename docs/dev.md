@@ -238,9 +238,9 @@ messages. Each edit is one step to undo.
 read a map's triggers at all.
 
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
-helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back, but one,
-where World Editor wrote a helper nothing uses, and the campaign maps differ in little more. To compare more Lua maps, put some
-that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
+helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
+character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
+To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The bridge package
 
