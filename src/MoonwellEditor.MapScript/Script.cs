@@ -16,6 +16,7 @@ internal sealed partial class Script
     private const string Rule = "//***************************************************************************";
     private const string TitleStart = "//*  ";
     private const string GroupsComment = "// Random Groups";
+    private const string StartsTriggers = "function InitCustomTriggers takes nothing returns nothing";
 
     // A banner's five lines and the blank one after them.
     private const int BannerLines = 6;
@@ -257,13 +258,13 @@ internal sealed partial class Script
 
         if (Lua)
         {
-            Replace(triggers, [.. code.Header, .. code.Functions.Count > 0 || code.Header.Count == 0 ? code.Functions : [""]]);
+            Replace(triggers, [.. code.Header, .. code.Functions]);
             Replace(items, [.. code.Scripts.SelectMany(item => item.Lines)]);
         }
         else
         {
             var header = code.Header.Count > 0 ? [.. Banner(Section.CustomScript), .. code.Header] : Array.Empty<string>();
-            Replace(triggers, [.. header, .. Banner(Section.Triggers), "", .. code.Functions]);
+            Replace(triggers, code.Functions.Count > 0 ? [.. header, .. Banner(Section.Triggers), "", .. code.Functions] : header);
             Replace(items, [.. code.Scripts.SelectMany(item => (IEnumerable<string>)[Rule, TitleStart + item.Name, .. item.Lines]), ""]);
         }
 
@@ -448,7 +449,9 @@ internal sealed partial class Script
         var generated = Comment("// Generated");
         if (user >= 0)
         {
-            Lines.RemoveRange(user, (generated > user ? generated : GlobalsEnd) - user);
+            var groups = Comment(GroupsComment);
+            var end = generated > user ? generated : groups > user ? Lines.FindLastIndex(groups - 1, line => line.Length > 0) + 1 : GlobalsEnd;
+            Lines.RemoveRange(user, end - user);
         }
 
         if (written.Count > 0)
@@ -493,14 +496,15 @@ internal sealed partial class Script
         Lines.InsertRange(place, written);
         if (!commented)
         {
-            Lines.InsertRange(place, Lines[place - 1] == "globals" ? ["    " + comment] : ["", "    " + comment]);
+            var first = Lines[place - 1] == "globals" && comment != GroupsComment;
+            Lines.InsertRange(place, first ? ["    " + comment] : ["", "    " + comment]);
         }
     }
 
     private bool PutSection(Section section, IReadOnlyList<string> written)
     {
         var parts = Parts();
-        if (!parts.Any(part => part.Section == Section.Triggers))
+        if (!parts.Any(part => part.Section >= Section.Triggers))
         {
             return false;
         }
@@ -540,21 +544,29 @@ internal sealed partial class Script
 
     private (LineRange Items, LineRange Triggers)? JassTriggerPlaces()
     {
+        // A map without triggers has no such part.
         var parts = Parts().ToList();
-        var items = parts.FindIndex(part => part.Section == Section.CustomScript);
-        var own = parts.FindLastIndex(part => part.Section == Section.CustomScript);
-        var triggers = parts.FindIndex(own + 1, part => part.Section == Section.Triggers);
-        if (items < 0 || triggers < 0)
+        var next = parts.FindIndex(part => part.Section >= Section.Triggers);
+        if (next < 1 || parts[0].Section != Section.CustomScript)
         {
             return null;
         }
 
         // A trigger's own text may have a banner like World Editor's: the triggers end only after the function that starts them.
-        var start = Lines.IndexOf("function InitCustomTriggers takes nothing returns nothing", parts[triggers].At.From);
-        var end = parts.Select(part => part.At.From).FirstOrDefault(from => from > Math.Max(start, parts[triggers].At.From));
-        return end == 0
-            ? null
-            : (parts[items].At with { From = parts[items].At.From + BannerLines - 1 }, new LineRange(parts[own > items ? own : triggers].At.From, end));
+        var (from, to) = (parts[next].At.From, parts[next].At.From);
+        var start = Lines.IndexOf(StartsTriggers, from);
+        if (parts[next].Section == Section.Triggers)
+        {
+            to = parts.Select(part => part.At.From).FirstOrDefault(each => each > Math.Max(start, from));
+        }
+        else if (start >= 0)
+        {
+            return null;
+        }
+
+        var items = parts[0].At with { From = parts[0].At.From + BannerLines - 1 };
+        var own = parts.FindLastIndex(next, part => part.Section == Section.CustomScript);
+        return to == 0 ? null : (items, new LineRange(own > 0 ? parts[own].At.From : from, to));
     }
 
     private (LineRange Items, LineRange Triggers)? LuaTriggerPlaces()

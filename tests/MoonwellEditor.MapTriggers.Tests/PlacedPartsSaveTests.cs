@@ -327,6 +327,32 @@ public sealed class PlacedPartsSaveTests
         Assert.DoesNotContain("InitRandomGroups", map.Script);
     }
 
+    // As World Editor 3.0.1 has them (2026-12-24).
+    [InstallFact]
+    public void A_random_group_and_a_variable_are_all_a_map_declares()
+    {
+        const string Group = "\n    // Random Groups\n    integer array gg_rg_000\nendglobals\n";
+        const string Variable = "    // User-defined\n    integer                 udg_Number                 = 0\n";
+        using var map = EditedMap.Of(Lost);
+        map.Triggers.Edit(edits => map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).ToList().ForEach(item => edits.Delete(item.Id)));
+        map.Info(info => info.RandomUnitTables!.Add(NewGroup()));
+
+        Assert.Equal("", map.Save());
+        Assert.Contains("\nglobals\n" + Group, map.Script);
+
+        map.Triggers.Edit(edits => edits.AddVariable(new VariableInput("Number", "integer", false, 1, "7"), 0));
+        Assert.Equal("", map.Save());
+        Assert.Contains("\nglobals\n" + Variable + Group, map.Script);
+
+        Assert.True(map.Map.Undo());
+        Assert.Equal("", map.Save());
+        Assert.Contains("\nglobals\n" + Group, map.Script);
+
+        map.Info(info => info.RandomUnitTables!.Clear());
+        Assert.Equal("", map.Save());
+        Assert.Contains("\nglobals\nendglobals\n", map.Script);
+    }
+
     // World Editor before 1.31 wrote no banner for the map's own script when there was none.
     [InstallFact]
     public void A_script_without_the_banner_of_the_maps_own_code_gets_what_changed()
