@@ -129,7 +129,7 @@ internal sealed partial class TriggerScript
             return Written(
             [
                 .. Comment(trigger),
-                .. trigger.IsCustomTextTrigger ? OwnCode(trigger) : TriggerJass.Of(_catalog, _state, trigger),
+                .. trigger.IsCustomTextTrigger ? OwnCode(trigger) : TriggerJass.Of(_catalog, _state, _types, trigger),
             ]);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

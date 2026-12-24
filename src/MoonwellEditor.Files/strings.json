@@ -211,6 +211,7 @@
   "trigger.noVariable": "the map has no variable {name}",
   "trigger.notExact": "These triggers would not be written back exactly, so they are shown read only.",
   "trigger.notNumber": "\"{value}\" is not a number.",
+  "trigger.notTaken": "\"{name}\" does not take {value} in the game",
   "trigger.notThere": "The map's triggers do not have that any more, or it does not fit there.",
   "trigger.notWritten": "\"{trigger}\": {reason}",
   "trigger.oldFormat": "These triggers are in an older format, so they are shown read only.",

@@ -53,9 +53,6 @@ internal static class ParameterTypes
 
         // The game tells of no change in an array.
         VariableName => variable == "real" && !array,
-
-        // World Editor's Sound Editor has the map's music too.
-        "musicfile" when variable == "sound" => true,
         _ => Takes(catalog, type, variable),
     };
 

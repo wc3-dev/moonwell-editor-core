@@ -241,6 +241,10 @@ messages. Each edit is one step to undo.
 `TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
 read a map's triggers at all.
 
+World Editor compiles a trigger when it saves, and switches one with an error off. `TriggerJass` refuses the same: its list has a
+few functions that the game's script has not, or that take something else there (`ScriptTypes.Takes`), and a JASS map with one
+does not start.
+
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
 character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.

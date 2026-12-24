@@ -89,6 +89,51 @@ public sealed partial class TriggerScriptTests
         Assert.True(written > 400);
     }
 
+    // As World Editor writes it (3.0.1, 2026-12-24): the game has no function for it.
+    [InstallTheory]
+    [InlineData(InstallMaps.LostTemple, "    call DisplayTextToForce( GetPlayersAll(), \"Untitled Trigger 001\" )")]
+    [InlineData(Ferocity, "DisplayTextToForce(GetPlayersAll(), \"Untitled Trigger 001\")")]
+    public void The_name_of_the_trigger_is_written_as_a_text(string map, string line)
+    {
+        var trial = new Trial(map);
+        Trigger(trial, "DisplayTextToForce", ("p1", ParameterKind.Function, "GetTriggerName"));
+
+        Assert.Contains($"\n{line}\n", Written(trial));
+    }
+
+    // World Editor switches a trigger with one of these off when it saves (3.0.1, 2026-12-24).
+    [InstallFact]
+    public void What_the_game_would_not_take_leaves_the_triggers_the_script_had()
+    {
+        Refused("the game has no function BlzS2FourCC", _ => { }, "CreateNUnitsAtLoc",
+            ("p0", ParameterKind.Function, "BlzS2FourCC"), ("p0/p0", ParameterKind.Value, "hfoo"));
+
+        // The script has a type of its own for these, and World Editor makes such a variable a number.
+        Refused(
+            "\"Special Effect - Add Sub-Animation to Special Effect\" does not take udg_Kind in the game",
+            trial => trial.AddVariable("Kind", "subanimtype"),
+            "BlzSpecialEffectAddSubAnimation",
+            ("p1", ParameterKind.Variable, "Kind"));
+        Refused(
+            "\"Button\" does not take BlzGetTriggerPlayerMouseButton() in the game",
+            trial => trial.AddVariable("Button", "mousebuttontype"),
+            "SetVariable",
+            ("p0", ParameterKind.Variable, "Button"),
+            ("p1", ParameterKind.Function, "BlzGetTriggerPlayerMouseButton"));
+
+        static void Refused(string why, Action<Trial> with, string action, params (string, ParameterKind, string)[] set)
+        {
+            var trial = new Trial();
+            with(trial);
+            Trigger(trial, action, set);
+
+            var (written, problem) = trial.WriteScript();
+
+            Assert.Equal(trial.Script, written);
+            Assert.Contains("\"Untitled Trigger 001\": " + why, problem);
+        }
+    }
+
     // As World Editor writes them (3.0.1, 2026-12-24).
     [InstallFact]
     public void Custom_scripts_come_first_under_their_names_and_the_maps_own_script_right_before_the_triggers()

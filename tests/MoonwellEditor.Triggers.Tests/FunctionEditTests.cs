@@ -24,6 +24,22 @@ public sealed class FunctionEditTests
         Assert.Equal(2, trial.Written(id).Functions.Count);
     }
 
+    // The game's file has the key of a text for the one, and a point where the other takes a region.
+    [InstallFact]
+    public void A_default_is_World_Editors_text_and_one_that_does_not_fit_is_left_out()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, Action, "CustomDefeatBJ");
+        var condition = trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareBoolean");
+
+        trial.Set(id, condition + "/p0", ParameterKind.Function, "RectContainsItem");
+
+        Assert.Equal((ParameterKind.Value, "Defeat!"), (trial.Parameters(id)[1].Kind, trial.Parameters(id)[1].Value));
+        var inside = Trial.Parameters(Trial.Parameters(trial.View(id).Conditions[0])[0].Function!);
+        Assert.Equal([ParameterKind.Function, ParameterKind.None], inside.Select(parameter => parameter.Kind));
+    }
+
     [InstallFact]
     public void Every_function_of_the_game_can_be_added_shown_and_written()
     {

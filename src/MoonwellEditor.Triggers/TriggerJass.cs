@@ -24,23 +24,33 @@ internal sealed class TriggerJass
 
     private readonly TriggerCatalog _catalog;
     private readonly TriggerState _state;
+    private readonly ScriptTypes _types;
+    private readonly TriggerDefinition _trigger;
     private readonly List<string> _lines = [];
 
-    private TriggerJass(TriggerCatalog catalog, TriggerState state)
+    private TriggerJass(TriggerCatalog catalog, TriggerState state, ScriptTypes types, TriggerDefinition trigger)
     {
         _catalog = catalog;
         _state = state;
+        _types = types;
+        _trigger = trigger;
     }
 
     /// <summary>
     /// A trigger's functions, each with a blank line after it. A custom script line in them starts with
     /// <see cref="JassToLua.UserCode"/>.
     /// </summary>
-    /// <exception cref="InvalidDataException">The trigger cannot be written, as one with a parameter that has no value.</exception>
-    public static List<string> Of(TriggerCatalog catalog, TriggerState state, TriggerDefinition trigger)
+    /// <param name="catalog">The game's functions.</param>
+    /// <param name="state">The triggers.</param>
+    /// <param name="types">The types of the game's script, and of the map's variables.</param>
+    /// <param name="trigger">The trigger.</param>
+    /// <exception cref="InvalidDataException">
+    /// The trigger cannot be written, as one with a parameter that has no value, or the game would not take what it does.
+    /// </exception>
+    public static List<string> Of(TriggerCatalog catalog, TriggerState state, ScriptTypes types, TriggerDefinition trigger)
     {
-        var jass = new TriggerJass(catalog, state);
-        jass.Write(trigger);
+        var jass = new TriggerJass(catalog, state, types, trigger);
+        jass.Write();
         return jass._lines;
     }
 
@@ -66,11 +76,11 @@ internal sealed class TriggerJass
     public static string Call(string function, params IEnumerable<string> arguments) =>
         $"call {function}( {string.Join(", ", arguments)} )";
 
-    private void Write(TriggerDefinition trigger)
+    private void Write()
     {
-        var name = TriggerNames.Identifier(trigger.Name);
-        var variable = TriggerNames.Trigger(trigger.Name);
-        var functions = trigger.Functions;
+        var name = TriggerNames.Identifier(_trigger.Name);
+        var variable = TriggerNames.Trigger(_trigger.Name);
+        var functions = _trigger.Functions;
         var conditions = Enabled(functions, FunctionKind.Condition, "").Any();
         if (conditions)
         {
@@ -82,10 +92,10 @@ internal sealed class TriggerJass
         Function($"InitTrig_{name}", "nothing",
         [
             $"set {variable} = CreateTrigger(  )",
-            .. trigger.IsInitiallyOn ? [] : new[] { Call("DisableTrigger", variable) },
+            .. _trigger.IsInitiallyOn ? [] : new[] { Call("DisableTrigger", variable) },
             .. Enabled(functions, FunctionKind.Event, $"{name}_")
                 .Where(each => each.Function.Name != TriggerScript.AtStart)
-                .Select(each => Call(each.Function.Name, [variable, .. Arguments(each.Function, each.Path)])),
+                .Select(each => Event(each.Function, variable, each.Path)),
             .. conditions ? new[] { Call("TriggerAddCondition", variable, $"Condition( function Trig_{name}_Conditions )") } : [],
             Call("TriggerAddAction", variable, $"function Trig_{name}_Actions"),
         ]);
@@ -191,14 +201,17 @@ internal sealed class TriggerJass
             case "ReturnAction":
                 return ["return"];
             case "AddTriggerEvent":
-                // An event that is added to a trigger is the event's own call, with the trigger first.
+                // An event that is added to a trigger is the event's own call.
                 var trigger = Value(parameters[0], "trigger", path + Number(0));
-                var added = Required(parameters[1].Function);
-                return [Call(added.Name, [trigger, .. Arguments(added, path + Number(1))])];
+                return [Event(Required(parameters[1].Function), trigger, path + Number(1))];
             default:
                 return [Each(function, path)];
         }
     }
+
+    // An event's call has the trigger first.
+    private string Event(TriggerFunction function, string trigger, string path) =>
+        Call(ScriptName(function), [trigger, .. Arguments(function, path)]);
 
     // An action that calls its function. One that does something with each of several gives it a function that does that.
     private string Each(TriggerFunction function, string path)
@@ -218,7 +231,7 @@ internal sealed class TriggerJass
             arguments.Add($"function {path}A");
         }
 
-        return Call(known.ScriptName, arguments);
+        return Call(ScriptName(function), arguments);
     }
 
     private string Set(TriggerFunction function, string path)
@@ -228,7 +241,8 @@ internal sealed class TriggerJass
             ? throw NoValue()
             : _state.TypeOf(variable.Value) ?? throw new InvalidDataException(Texts.Get("trigger.noVariable", ("name", variable.Value)));
         var index = variable.ArrayIndexer == null ? "" : $"[{Value(variable.ArrayIndexer, ParameterTypes.Index, path + Number(0))}]";
-        return $"set {VariableName(variable.Value)}{index} = {Value(value, type, path + Number(1))}";
+        var name = VariableName(variable.Value);
+        return $"set {name}{index} = {Value(value, type, path + Number(1), variable.Value, _types.Global(name))}";
     }
 
     // A loop from one number to another, which is kept in a variable of its own or read each time.
@@ -278,8 +292,49 @@ internal sealed class TriggerJass
         _catalog.Function(Kinds.Of(function.Type), function.Name)
         ?? throw new InvalidDataException(Texts.Get("trigger.noFunction", ("name", function.Name)));
 
-    private List<string> Arguments(TriggerFunction function, string path, int count = int.MaxValue) =>
-        [.. Known(function).Arguments.Take(count).Select((type, index) => Value(function.Parameters[index], type, path + Number(index)))];
+    // World Editor's list has a few functions that the game's script has not.
+    private string ScriptName(TriggerFunction function) => Known(function).ScriptName is var name && _types.Function(name) != null
+        ? name
+        : throw new InvalidDataException(Texts.Get("trigger.noFunction", ("name", name)));
+
+    private List<string> Arguments(TriggerFunction function, string path, int count = int.MaxValue)
+    {
+        var known = Known(function);
+        var first = known.Kind == FunctionKind.Event ? 1 : 0;
+        return
+        [
+            .. known.Arguments.Take(count).Select((type, index) => Value(
+                function.Parameters[index],
+                type,
+                path + Number(index),
+                known.FullTitle,
+                _types.Parameter(known.ScriptName, first + index))),
+        ];
+    }
+
+    // A value for something that takes one of a type of the script. World Editor's list says of a few functions that they take
+    // something they do not, and a JASS map with one such call does not start.
+    private string Value(TriggerFunctionParameter parameter, string type, string path, string taker, string? takes)
+    {
+        var value = Value(parameter, type, path);
+        return _types.Takes(takes, ScriptType(parameter, type))
+            ? value
+            : throw new InvalidDataException(Texts.Get("trigger.notTaken", ("name", taker), ("value", value)));
+    }
+
+    // The type a value has in the script; null when it is not known.
+    private string? ScriptType(TriggerFunctionParameter parameter, string type) => Kinds.Of(parameter.Type) switch
+    {
+        ParameterKind.Preset => _types.Global(_catalog.Preset(parameter.Value)!.Code),
+        ParameterKind.Function when ParameterTypes.KindFor(type) == FunctionKind.Call =>
+            _types.Function(Known(parameter.Function!).ScriptName),
+        ParameterKind.Value => _catalog.Type(type)?.Script ?? type,
+
+        // A sound of the map can be music, which is a text.
+        ParameterKind.Variable when type != ParameterTypes.VariableName => _types.Global(VariableName(parameter.Value))
+            ?? (MapNames.TypeOf(parameter.Value) is var thing and not "sound" ? thing : null),
+        _ => null,
+    };
 
     private string Value(TriggerFunctionParameter parameter, string type, string path) => Kinds.Of(parameter.Type) switch
     {
@@ -305,7 +360,10 @@ internal sealed class TriggerJass
         {
             "OperatorInt" or "OperatorReal" => Comparison(arguments),
             "OperatorString" => $"( {arguments[0]} + {arguments[1]} )",
-            _ => $"{Known(function).ScriptName}({string.Join(", ", arguments)})",
+
+            // The game has no such function: World Editor writes the name.
+            "GetTriggerName" => JassLiteral.String(_trigger.Name),
+            _ => $"{ScriptName(function)}({string.Join(", ", arguments)})",
         };
     }
 
