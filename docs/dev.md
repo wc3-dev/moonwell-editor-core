@@ -198,6 +198,8 @@ script.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
   banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+- The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
+  the triggers right behind it. A map with no trigger on has no part for them.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
@@ -238,6 +240,17 @@ messages. Each edit is one step to undo.
 
 `TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
 read a map's triggers at all.
+
+World Editor compiles a trigger when it saves, and switches one with an error off. `TriggerJass` refuses the same: its list has a
+few functions that the game's script has not, or that take something else there (`ScriptTypes.Takes`), and a JASS map with one
+does not start.
+
+World Editor makes a variable for a placed thing when a parameter names it or the text of a trigger does, in a comment too. It makes
+none for the user's other code, which then fails; the editor makes one for each thing that code uses.
+
+In Lua, the game tells of a change of a variable only when that is a field of its table `globals`. So the variables whose changes an
+event waits for are written that way everywhere, and declared in a call at the end of the script. The map's own Lua has to use
+`globals.udg_Name` for one itself: World Editor leaves the user's texts as they are, and so does `TriggerScript`.
 
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the

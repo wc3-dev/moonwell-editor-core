@@ -34,6 +34,19 @@ public sealed class TriggerSaveTests
     }
 
     [InstallFact]
+    public void Music_is_told_from_the_maps_other_sounds()
+    {
+        using var map = EditedMap.Of(WarChasers);
+
+        var things = map.Triggers.Names.Things;
+
+        Assert.Equal(
+            ["HeroicVictory", "Human1", "NightElfVictory", "Undead1", "Undead2"],
+            things.Where(thing => thing.Type == MapThing.Music).Select(thing => thing.Name).Order());
+        Assert.Contains(new MapThing("sound", "gg_snd_AutoCastButtonClick1", "AutoCastButtonClick1"), things);
+    }
+
+    [InstallFact]
     public void An_edit_is_unsaved_until_it_is_undone()
     {
         using var map = EditedMap.Of(WarChasers);
