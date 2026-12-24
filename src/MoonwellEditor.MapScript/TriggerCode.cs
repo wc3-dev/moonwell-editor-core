@@ -50,6 +50,9 @@ public sealed record TriggerCode(
     /// </summary>
     public IReadOnlySet<string> InTexts { get; init; } = new HashSet<string>();
 
+    /// <summary>For the user, when a save has written the code: what in their own does not fit it.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
     /// <summary>All of its code, which can use what the script makes.</summary>
     internal string Uses(bool lua) => ScriptCode.Of([.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions], lua);
 }

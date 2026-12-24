@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using War3Net.Build.Info;
 using War3Net.Build.Script;
@@ -139,6 +140,60 @@ public sealed partial class TriggerScriptTests
         Assert.StartsWith("udg_Plain = 0.0\nudg_Life = 0.0\nudg_Mana = 0.0\ngg_", without);
         Assert.EndsWith(end, without);
         Assert.DoesNotContain("globals", without);
+    }
+
+    // World Editor leaves such code as it is and says nothing, and it stops working in the game (3.0.1, 2026-12-24).
+    [InstallFact]
+    public void A_note_says_where_the_users_own_lua_has_a_variable_by_a_wrong_name()
+    {
+        var trial = new Trial(Ferocity);
+        trial.AddVariable("Life", "real");
+        trial.AddVariable("Mana", "real");
+        var script = trial.Add(TriggerItemKind.Script);
+        trial.Edit(edits => edits.Rename(script, "Combat"));
+        trial.Edit(edits => edits.SetCode(script, "udg_Life = udg_Life - 1 -- globals.udg_Life\nprint(\"udg_Mana\", hero.udg_Mana, udg_Manas)"));
+        var line = Trigger(trial, "CustomScriptCode", ("p0", ParameterKind.Value, "globals.udg_Mana = 5"));
+        Assert.Equal([Note("trigger.nameNotInGlobals", "udg_Mana", "\"Untitled Trigger 001\"")], Notes());
+
+        var watch = trial.Add(TriggerItemKind.Trigger);
+        foreach (var name in new[] { "Life", "Mana" })
+        {
+            trial.Set(watch, trial.AddFunction(watch, FunctionKind.Event, "TriggerRegisterVariableEvent") + "/p0", ParameterKind.Variable, name);
+        }
+
+        Assert.Equal([Note("trigger.nameInGlobals", "udg_Life", "\"Combat\"")], Notes());
+
+        // What is off is not in the script.
+        trial.Edit(edits => edits.SetHeader("", "print(udg_Life)"));
+        trial.Edit(edits => edits.SetOptions(script, new TriggerOptions(Enabled: false)));
+        trial.Set(line, "0/p0", ParameterKind.Value, "print(udg_Mana)");
+        trial.Edit(edits => edits.EnableFunction(line, "0", false));
+        Assert.Equal([Note("trigger.nameInGlobals", "udg_Life", Texts.Get("trigger.mapScript"))], Notes());
+
+        // The user's code can put a name in the table itself.
+        trial.Edit(edits => edits.SetOptions(watch, new TriggerOptions(Enabled: false)));
+        trial.Edit(edits => edits.SetHeader("", "print(globals.udg_Life)"));
+        Assert.Equal([Note("trigger.nameNotInGlobals", "udg_Life", Texts.Get("trigger.mapScript"))], Notes());
+        trial.Edit(edits => edits.SetHeader("", "globals(function(_ENV) udg_Life = 0.0 end)\nprint(globals.udg_Life)"));
+        Assert.Empty(Notes());
+
+        IReadOnlyList<string> Notes() => trial.Triggers.Code(trial.Info, out _)!.Notes;
+        static string Note(string text, string name, string places) => Texts.Get(text, ("name", name), ("places", places));
+    }
+
+    [InstallFact]
+    public void Of_many_places_with_a_wrong_name_the_note_has_the_first()
+    {
+        var trial = new Trial(Ferocity);
+        trial.AddVariable("Life", "real");
+        for (var i = 0; i < 4; i++)
+        {
+            Trigger(trial, "CustomScriptCode", ("p0", ParameterKind.Value, "print(globals.udg_Life, globals . udg_Life)"));
+        }
+
+        Assert.EndsWith(
+            Texts.Get("trigger.nameNotInGlobals", ("name", "udg_Life"), ("places", "\"Untitled Trigger 001\", \"Untitled Trigger 002\", \"Untitled Trigger 003\", …")),
+            Assert.Single(trial.Triggers.Code(trial.Info, out _)!.Notes));
     }
 
     // World Editor switches a trigger with one of these off when it saves (3.0.1, 2026-12-24).

@@ -91,6 +91,7 @@ internal sealed partial class TriggerScript
         {
             Watched = [.. watched[true].Select(script.Declaration)],
             InTexts = InTexts(on),
+            Notes = script._lua ? OwnNames.Notes(state, script._watched) : [],
         };
 
         HashSet<string> InTexts(IEnumerable<TriggerDefinition> triggers) => triggers.Where(trigger => trigger.IsCustomTextTrigger)

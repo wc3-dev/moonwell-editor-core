@@ -385,6 +385,24 @@ public sealed class TriggerSaveTests
         Assert.Equal(Unspaced(script), Unspaced(map.Script));
     }
 
+    [InstallFact]
+    public void A_variable_the_users_own_lua_has_by_a_wrong_name_is_told_after_the_save()
+    {
+        using var map = EditedMap.Of(Hollow);
+        var trigger = AddTrigger(map);
+        map.Triggers.Edit(edits =>
+        {
+            edits.AddVariable(new VariableInput("Life", "real", false, 0, ""), 0);
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Event, "TriggerRegisterVariableEvent");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, "Life");
+            var line = edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode");
+            edits.SetParameter(trigger, line + "/p0", ParameterKind.Value, "print(udg_Life)");
+        });
+
+        Assert.Equal(Texts.Get("trigger.nameInGlobals", ("name", "udg_Life"), ("places", $"\"{Made}\"")), map.Map.Save().Note);
+        Assert.Contains("\nglobals(function(_ENV)\nudg_Life = 0.0\nend)\n", map.Script);
+    }
+
     // A list that was read once and kept would not have it.
     [InstallFact]
     public void What_was_just_placed_can_be_chosen_by_its_name_in_the_script()
