@@ -162,7 +162,7 @@ changes.
 Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
 the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
 pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
-players start. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
 
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
