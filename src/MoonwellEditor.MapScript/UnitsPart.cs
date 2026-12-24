@@ -462,10 +462,14 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
 
         if (files.Editor3)
         {
-            // An item's team colour counts when its type allows one or is the map's own; else it is 0.
+            // As a unit's (above), but 0 where the map's tables have no colour for items, as The Frozen Throne's.
             var id = item.TypeId.ToRawcode();
-            var color = (files.Field(id, "itcc") == "1" || files.Custom(id)) && int.TryParse(files.Field(id, "itco"), out var own) ? own : 0;
-            writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
+            var color = item.CustomPlayerColorId != -1 && files.Field(id, "itcc") == "1" ? item.CustomPlayerColorId
+                : int.TryParse(files.Field(id, "itco"), out var standard) ? standard : 0;
+            if (color != -1)
+            {
+                writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
+            }
         }
     }
 

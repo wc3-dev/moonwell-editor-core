@@ -13,10 +13,9 @@ namespace MoonwellEditor.MapScript;
 /// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
 /// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none.
 /// </param>
-/// <param name="Custom">Whether an id is one of the map's custom items.</param>
 /// <param name="Destructable">Whether an id is a destructable's; a doodad is in the same file.</param>
 public sealed record ScriptSources(
-    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Custom, Func<string, bool> Destructable);
+    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Destructable);
 
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
@@ -85,9 +84,6 @@ internal sealed class PlacedFiles
 
     /// <summary>An object's value of a field; null for none.</summary>
     public string? Field(string id, string field) => _sources.Field(id, field);
-
-    /// <summary>Whether an id is one of the map's custom items.</summary>
-    public bool Custom(string id) => _sources.Custom(id);
 
     /// <summary>
     /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when

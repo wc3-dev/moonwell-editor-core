@@ -72,7 +72,7 @@ public sealed class PlacedUnitsSaveTests
         var items = Function(script, "function CreateAllItems()", "end");
         var made = items.IndexOf("i = BlzCreateItemWithSkin(FourCC(\"phea\"), -14272.0, 15400.0, FourCC(\"phea\"))");
         Assert.True(made > 0);
-        Assert.Equal("BlzSetItemColor(i, ConvertPlayerColor(0))", items[made + 1]);
+        Assert.Equal("BlzSetItemColor(i, ConvertPlayerColor(24))", items[made + 1]);
     }
 
     [InstallFact]

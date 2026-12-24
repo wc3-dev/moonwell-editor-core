@@ -25,7 +25,6 @@ internal sealed class ScriptObjects(ObjectsPart objects)
     public ScriptSources With(Func<string, byte[]?> read) => new(
         read,
         Value,
-        id => objects.Find(ObjectKind.Item, id) is { BaseId: not null },
         id => objects.Find(ObjectKind.Destructable, id) != null);
 
     // An object's value of a field, at its first level. The field's first letter says whose it is.
