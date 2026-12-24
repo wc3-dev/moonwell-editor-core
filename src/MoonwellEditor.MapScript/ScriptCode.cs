@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace MoonwellEditor.MapScript;
 
 /// <summary>What of a script's text is code.</summary>
-internal static partial class ScriptCode
+public static partial class ScriptCode
 {
     /// <summary>Lines of a script, in Lua or else in JASS, without their comments and strings.</summary>
     public static string Of(IEnumerable<string> lines, bool lua) =>

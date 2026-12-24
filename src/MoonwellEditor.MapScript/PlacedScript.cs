@@ -138,7 +138,9 @@ public static partial class PlacedScript
         }
 
         return new ScriptChange(
-            result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), [.. notes.Select(note => note.Text)], doodads);
+            result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(),
+            [.. notes.Select(note => note.Text), .. triggers?.Notes ?? []],
+            doodads);
     }
 
     /// <summary>

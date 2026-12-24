@@ -250,7 +250,8 @@ none for the user's other code, which then fails; the editor makes one for each 
 
 In Lua, the game tells of a change of a variable only when that is a field of its table `globals`. So the variables whose changes an
 event waits for are written that way everywhere, and declared in a call at the end of the script. The map's own Lua has to use
-`globals.udg_Name` for one itself: World Editor leaves the user's texts as they are, and so does `TriggerScript`.
+`globals.udg_Name` for one itself: World Editor leaves the user's texts as they are, and so does `TriggerScript`. `OwnNames` finds where
+a text does not, and a note says so after the save.
 
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
