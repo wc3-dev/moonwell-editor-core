@@ -90,7 +90,8 @@ public sealed class CliffTiles
 
     /// <summary>
     /// Whether the tile is a cliff to walk against: one a model covers, or a ramp's side for which there is no model, whose
-    /// ground is drawn (as World Editor's pathing has it in the install's maps).
+    /// ground is drawn (as World Editor's pathing has it in the install's maps). A side whose corners are all ramp-flagged is so
+    /// for its whole length, also where it is a ramp's ground (the same maps, and World Editor 3.0.1).
     /// </summary>
     public bool Blocks(int column, int row) => _blocked[(row * _columns) + column];
 }
@@ -175,6 +176,7 @@ public static class Cliffs
         (string Cliff, string Ramp) Folders(int type) => types.Count > 0 ? types[type] : ("Cliffs", "CliffTrans");
 
         var side = new bool[columns * rows];
+        var flagged = new bool[columns * rows]; // a side with all its corners flagged
         var modelled = new bool[columns * rows];
         var typed = new int?[columns * rows]; // whose ground a cliff or side gives its corners
         var pieces = new List<CliffPiece>();
@@ -205,9 +207,11 @@ public static class Cliffs
             var upAtEnd = Level(endX, endY) + Level(endX + dy, endY + dx) > Level(x, y) + Level(otherX, otherY);
             var named = upAtEnd ? Named(endX, endY) : Named(x, y);
             var type = named ?? 0;
+            var all = Enumerable.Range(0, 3).All(at => Ramp(x + (at * dx), y + (at * dy)) && Ramp(otherX + (at * dx), otherY + (at * dy)));
             foreach (var index in new[] { (y * columns) + x, ((y + dy) * columns) + x + dx })
             {
                 side[index] = true;
+                flagged[index] |= all;
                 typed[index] = named;
             }
 
@@ -275,7 +279,7 @@ public static class Cliffs
                 var ramp = ramps.Tile(x, y);
                 cliff[index] &= !side[index] && !ramp;
                 covered[index] = cliff[index] || (modelled[index] && !ramp);
-                blocked[index] = cliff[index] || (side[index] && !ramp);
+                blocked[index] = cliff[index] || flagged[index] || (side[index] && !ramp);
                 ground[index] = !cliff[index] && Ramp(x, y) && Ramp(x + 1, y) && Ramp(x, y + 1) && Ramp(x + 1, y + 1);
             }
         }
