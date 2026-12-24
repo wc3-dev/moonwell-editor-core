@@ -338,7 +338,7 @@ public sealed partial class TriggerScriptTests
 
             endfunction
             """.ReplaceLineEndings("\n"),
-            Regex.Replace(written, @"(?m)^[ ]+$", ""));
+            written);
         Assert.Contains("\n    call InitBlizzard(  )\n    call InitGlobals(  )\n    call InitCustomTriggers(  )\n", written);
     }
 

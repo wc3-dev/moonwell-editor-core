@@ -56,7 +56,7 @@ internal sealed class TriggerJass
         preset.Code is ['`', .. var text, '`'] ? $"\"{text}\"" : preset.Code;
 
     /// <summary>Lines one step further in.</summary>
-    public static IEnumerable<string> Indented(IEnumerable<string> lines) => lines.Select(line => Indent + line);
+    public static IEnumerable<string> Indented(IEnumerable<string> lines) => lines.Select(line => line.Length == 0 ? line : Indent + line);
 
     /// <summary>A line that calls a function.</summary>
     public static string Call(string function, params IEnumerable<string> arguments) =>
