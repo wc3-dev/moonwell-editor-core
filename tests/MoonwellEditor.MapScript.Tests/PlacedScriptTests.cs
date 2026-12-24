@@ -343,17 +343,20 @@ public sealed class PlacedScriptTests
     }
 
     [Fact]
-    public void A_region_that_blocks_the_camera_does_so_in_the_script()
+    public void A_region_that_blocks_the_camera_does_so_in_the_script_after_its_weather_and_sound()
     {
         var regions = SmallMap.Regions(regions =>
         {
             regions.AddRange([SmallMap.NewRegion("Region 000"), SmallMap.NewRegion("Region 001")]);
-            (regions[0].WeatherType, regions[0].CameraBlocker) = (WeatherType.Breeze, 1);
+            (regions[0].WeatherType, regions[0].AmbientSound, regions[0].CameraBlocker) = (WeatherType.Breeze, "gg_snd_Wind", 1);
         });
 
         var script = SmallMap.Save(SmallMap.Script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions).Text;
 
-        Assert.Contains("\r\nEnableWeatherEffect(we, true)\r\nAddCameraBlocker(gg_rct_Region_000)\r\ngg_rct_Region_001 = Rect(", script);
+        Assert.Matches(
+            @"\r\nEnableWeatherEffect\(we, true\)\r\nSetSoundPosition\(gg_snd_Wind, .*\)\r\nRegisterStackedSound\(gg_snd_Wind, .*\)\r\n"
+            + @"AddCameraBlocker\(gg_rct_Region_000\)\r\ngg_rct_Region_001 = Rect\(",
+            script);
         Assert.Equal(1, Regex.Count(script!, "AddCameraBlocker"));
     }
 
@@ -559,8 +562,9 @@ public sealed class PlacedScriptTests
     [InlineData(MapDoodads.FileName, "gg_dest_LTlt_0000")]
     public void A_thing_that_only_something_switched_off_names_is_no_trouble_to_a_later_save(string file, string name)
     {
-        var (first, code) = (SmallMap.First(file), SmallMap.Code() with { Named = new HashSet<string> { name } });
-        var script = name + " = nil\r\n" + SmallMap.Save(PlaceFirst(file), file, first, first, code).Text;
+        var (first, code) = (SmallMap.First(file), SmallMap.Code() with { Named = new HashSet<string> { name, "gg_unit_hfoo_0009" } });
+        var script = SmallMap.Save(PlaceFirst(file), file, first, first, code).Text!;
+        Assert.StartsWith($"gg_trg_Kill = nil\r\n{name} = nil\r\nfunction InitGlobals()", script);
         var changed = file == MapUnits.FileName
             ? SmallMap.Units(units => units.AddRange([SmallMap.NewUnit("hpea", 0), SmallMap.NewUnit("hfoo", 1)]))
             : SmallMap.Doodads(doodads => doodads.AddRange(
@@ -620,12 +624,14 @@ public sealed class PlacedScriptTests
         var file = SmallMap.First(MapRegions.FileName);
         var placed = PlaceFirst(MapRegions.FileName);
 
-        var change = SmallMap.Save(placed, MapRegions.FileName, file, file, SmallMap.Code() with { Header = ["top = 1"], Scripts = ["mine = 2", ""] });
+        var code = SmallMap.Code() with { Header = ["top = 1"], Scripts = [new("One", ["mine = 2", ""]), new("Two", ["mine = 3"])] };
+
+        var change = SmallMap.Save(placed, MapRegions.FileName, file, file, code);
 
         Assert.Empty(change.Notes);
-        Assert.Contains("\r\nfunction InitGlobals()\r\nend\r\n\r\nmine = 2\r\n\r\nfunction CreateRegions()\r\n", change.Text);
+        Assert.Contains("\r\nfunction InitGlobals()\r\nend\r\n\r\nmine = 2\r\n\r\nmine = 3\r\nfunction CreateRegions()\r\n", change.Text);
         Assert.Contains("\r\nend\r\n\r\ntop = 1\r\nfunction Trig_Kill_Actions()\r\n", change.Text);
-        Assert.Null(SmallMap.Save(change.Text!, MapRegions.FileName, file, file, SmallMap.Code() with { Header = ["top = 1"], Scripts = ["mine = 2", ""] }).Text);
+        Assert.Null(SmallMap.Save(change.Text!, MapRegions.FileName, file, file, code).Text);
     }
 
     // World Editor writes the user's own code as it is. Its own functions have no banner in Lua, only their names.
@@ -646,7 +652,7 @@ public sealed class PlacedScriptTests
             var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text ?? SmallMap.Script;
             foreach (var bare in new[] { SmallMap.Code(), noTriggers })
             {
-                var code = bare with { Header = header, Scripts = item, Functions = bare.Starts ? [.. trigger, .. bare.Functions] : [] };
+                var code = bare with { Header = header, Scripts = [new("Mine", item)], Functions = bare.Starts ? [.. trigger, .. bare.Functions] : [] };
 
                 var script = Save(placed, none, own, code);
 

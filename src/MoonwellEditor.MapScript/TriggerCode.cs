@@ -1,11 +1,16 @@
 namespace MoonwellEditor.MapScript;
 
+/// <summary>A custom script item of the map's triggers.</summary>
+/// <param name="Name">Its name, which JASS has above it.</param>
+/// <param name="Lines">Its code.</param>
+public sealed record ScriptItem(string Name, IReadOnlyList<string> Lines);
+
 /// <summary>What a map's triggers put in its script, in the map's language.</summary>
 /// <param name="Variables">The user's variables, as the globals declare them.</param>
 /// <param name="TriggerVariables">The triggers' own variables, likewise.</param>
 /// <param name="InitGlobals">The function <c>InitGlobals</c>.</param>
 /// <param name="Header">The map's own script.</param>
-/// <param name="Scripts">The custom script items, one after another.</param>
+/// <param name="Scripts">The custom script items that have code.</param>
 /// <param name="Functions">
 /// The triggers' functions and those that start them, each with a blank line after it; the user's own code ends as its text does.
 /// </param>
@@ -20,7 +25,7 @@ public sealed record TriggerCode(
     IReadOnlyList<string> TriggerVariables,
     IReadOnlyList<string> InitGlobals,
     IReadOnlyList<string> Header,
-    IReadOnlyList<string> Scripts,
+    IReadOnlyList<ScriptItem> Scripts,
     IReadOnlyList<string> Functions,
     bool Starts,
     bool RunsAtStart,
@@ -34,5 +39,5 @@ public sealed record TriggerCode(
     public IReadOnlySet<string>? Before { get; init; }
 
     /// <summary>All of it that can use what the script makes.</summary>
-    internal IEnumerable<string> Uses => [.. Header, .. Scripts, .. Functions];
+    internal IEnumerable<string> Uses => [.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions];
 }

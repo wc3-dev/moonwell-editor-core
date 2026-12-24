@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
+using MoonwellEditor.Triggers;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -232,13 +233,7 @@ public sealed class PlacedPartsSaveTests
         map.Info(info =>
         {
             place = info.RandomUnitTables!.Count;
-            info.RandomUnitTables!.Add(new RandomUnitTable
-            {
-                Index = 77,
-                Name = "Creeps",
-                Types = { WidgetType.Unit },
-                UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
-            });
+            info.RandomUnitTables!.Add(NewGroup());
         });
 
         Assert.Equal("", map.Save());
@@ -300,6 +295,38 @@ public sealed class PlacedPartsSaveTests
         Assert.Equal(Regex.Replace(map.Script, @"\s+", ""), Regex.Replace(spaced.Script, @"\s+", ""));
     }
 
+    // As World Editor 3.0.1 has them (2026-12-24).
+    [InstallFact]
+    public void The_first_random_group_comes_under_a_comment_of_its_own_and_is_made_before_the_items()
+    {
+        using var map = EditedMap.Of(Lost);
+        var unit = map.FreeUnit();
+        map.Info(info => info.RandomUnitTables!.Add(NewGroup()));
+        map.Units(units => units.Add(new UnitData
+        {
+            TypeId = "phea".FromRawcode(), SkinId = "phea".FromRawcode(), CreationNumber = 9000, Scale = Vector3.One, OwnerId = 27, Flags = 2, HP = -1, MP = -1,
+            CustomPlayerColorId = -1, MapItemTableId = -1, WaygateDestinationRegionId = -1, RandomData = new RandomUnitAny { Level = 1 },
+        }));
+        Assert.Equal("", map.Save());
+        map.Triggers.Edit(edits =>
+        {
+            var trigger = edits.Add(TriggerItemKind.Trigger, 0);
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "KillUnit");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, unit);
+        });
+
+        Assert.Equal("", map.Save());
+
+        Assert.Matches($@"\n    trigger .* = null\n    unit +{unit} += null\n\n    // Random Groups\n    integer array gg_rg_000\nendglobals\n", map.Script);
+        Assert.Contains("\n    call InitRandomGroups(  )\n    call CreateAllItems(  )\n    call CreateAllUnits(  )\n", map.Script);
+
+        map.Info(info => info.RandomUnitTables!.Clear());
+        Assert.Equal("", map.Save());
+
+        Assert.Matches($@"\n    unit +{unit} += null\nendglobals\n", map.Script);
+        Assert.DoesNotContain("InitRandomGroups", map.Script);
+    }
+
     // World Editor before 1.31 wrote no banner for the map's own script when there was none.
     [InstallFact]
     public void A_script_without_the_banner_of_the_maps_own_code_gets_what_changed()
@@ -341,6 +368,14 @@ public sealed class PlacedPartsSaveTests
     }
 
     private static int Count(string script, string text) => Regex.Matches(script, Regex.Escape(text)).Count;
+
+    private static RandomUnitTable NewGroup() => new()
+    {
+        Index = 77,
+        Name = "Creeps",
+        Types = { WidgetType.Unit },
+        UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
+    };
 
     // Moves every unit, item and region a little, and adds a region.
     private static void MoveAll(EditedMap map)
