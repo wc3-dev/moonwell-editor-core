@@ -18,7 +18,7 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
 
     /// <summary>The map's option from its <c>war3map.w3i</c>; null when the map has none or it cannot be read.</summary>
     public static MapOptions? Read(IMapStore store) =>
-        Info(store) is { } info ? Of(info.GameDataSet, info.GameDataVersion) : null;
+        Info(store) is { } info ? Of(info.GameDataSet, info.GameDataVersion, info.MapFlags.HasFlag(MapFlags.MeleeMap)) : null;
 
     /// <summary>
     /// The map's name as its info file writes it (a <c>TRIGSTR_n</c> for most maps) and whether it is an expansion
@@ -62,7 +62,10 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     /// The option for a data set and version, with the tables the game reads under it as Moonwell's reader gives them
     /// (<see cref="DataOptions.TablesOf"/>).
     /// </summary>
-    public static MapOptions Of(GameDataSet set, GameDataVersion version)
+    /// <param name="set">The data set.</param>
+    /// <param name="version">The data version.</param>
+    /// <param name="melee">Whether the map is marked as a melee map: the game reads Default as Melee then (seen, 2026-11-08).</param>
+    public static MapOptions Of(GameDataSet set, GameDataVersion version, bool melee = false)
     {
         var (setOption, setName) = set switch
         {
@@ -77,7 +80,8 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
             _ => (DataVersionOption.ForsakenKingdom, Texts.Get("options.forsakenKingdom")),
         };
 
-        var tables = DataOptions.TablesOf(setOption, versionOption);
+        var read = melee && setOption == DataSetOption.Default ? DataSetOption.Melee : setOption;
+        var tables = DataOptions.TablesOf(read, versionOption);
         return new MapOptions(setName, versionName, tables.Values, tables.Objects);
     }
 }
