@@ -21,10 +21,11 @@ public sealed record ScriptSources(
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
 {
-    // World Editor's versions by their build: 6060 is 1.31, with 24 players, 7000 is 2.0 and 7003 is 3.0.
-    private const int Editor131 = 6060;
-    private const int Editor20 = 7000;
-    private const int Editor30 = 7003;
+    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 7000 of 3.0.0
+    // (and of the last 2.0.4) and 7003 of 3.0.1.
+    private const int Editor129 = 6060;
+    private const int Editor300 = 7000;
+    private const int Editor301 = 7003;
 
     private readonly ScriptSources _sources;
     private readonly Lazy<MapInfo?> _info;
@@ -68,16 +69,16 @@ internal sealed class PlacedFiles
     public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;
 
     /// <summary>How many players a map can have in the World Editor it was saved with; the neutral ones come after them.</summary>
-    public int Players => (int)Info.EditorVersion >= Editor131 ? 24 : 12;
+    public int Players => (int)Info.EditorVersion >= Editor129 ? 24 : 12;
 
     /// <summary>Whether every unit, item and destructable is made with its skin, also one that has its own type's.</summary>
     public bool Skins => Info.FormatVersion >= MapInfoFormatVersion.v31;
 
-    /// <summary>Whether the map was saved with World Editor 2.0 or later.</summary>
-    public bool Editor2 => (int)Info.EditorVersion >= Editor20;
+    /// <summary>Whether the map was saved with World Editor 3.0 or later.</summary>
+    public bool Editor3 => (int)Info.EditorVersion >= Editor300;
 
-    /// <summary>The native that gives an item its colour: World Editor 3.0 calls it by its newer name.</summary>
-    public string ColorsItem => (int)Info.EditorVersion >= Editor30 ? "BlzSetItemColor" : "SetItemColor";
+    /// <summary>The native that gives an item its colour: World Editor 3.0.1 calls it by its newer name.</summary>
+    public string ColorsItem => (int)Info.EditorVersion >= Editor301 ? "BlzSetItemColor" : "SetItemColor";
 
     /// <summary>The ground's height at a point.</summary>
     public float GroundAt(float x, float y) => _ground.Value.GroundAt(x, y);

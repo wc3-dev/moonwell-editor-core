@@ -405,10 +405,10 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
     /// <summary>Writes the function, with the items by type in the order of World Editor's sort.</summary>
     public void All(IReadOnlyList<UnitData> placed)
     {
-        // World Editor 2.0 and later set an item's colour; earlier ones keep no variable for it.
+        // World Editor 3.0 and later set an item's colour; earlier ones keep no variable for it.
         writer.WriteFunction("CreateAllItems");
         writer.WriteLocal(JassKeyword.Integer, "itemID");
-        if (files.Editor2)
+        if (files.Editor3)
         {
             writer.WriteLocal("item", "i");
         }
@@ -419,7 +419,7 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
         foreach (var item in items)
         {
             var name = TriggerNames.Item(item.TypeId.ToRawcode(), item.CreationNumber);
-            One(item, names.Contains(name) ? name : files.Editor2 ? "i" : null);
+            One(item, names.Contains(name) ? name : files.Editor3 ? "i" : null);
         }
 
         writer.EndFunction();
@@ -460,7 +460,7 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             Make("CreateItem", type, x, y);
         }
 
-        if (files.Editor2)
+        if (files.Editor3)
         {
             // An item's team colour counts when its type allows one or is the map's own; else it is 0.
             var id = item.TypeId.ToRawcode();
