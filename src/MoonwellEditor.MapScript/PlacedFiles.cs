@@ -11,11 +11,16 @@ namespace MoonwellEditor.MapScript;
 /// <param name="Read">A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none.</param>
 /// <param name="Field">
 /// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
-/// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none.
+/// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none; an empty one is one that the
+/// map has emptied.
 /// </param>
 /// <param name="Destructable">Whether an id is a destructable's; a doodad is in the same file.</param>
 public sealed record ScriptSources(
-    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Destructable);
+    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Destructable)
+{
+    /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
+    public Func<string, string?> BaseOf { get; init; } = _ => null;
+}
 
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
@@ -88,6 +93,9 @@ internal sealed class PlacedFiles
 
     /// <summary>An object's value of a field; null for none.</summary>
     public string? Field(string id, string field) => _sources.Field(id, field);
+
+    /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
+    public string? BaseOf(string ability) => _sources.BaseOf(ability);
 
     /// <summary>
     /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when

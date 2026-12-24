@@ -114,6 +114,37 @@ public sealed class PlacedUnitsSaveTests
         Assert.Contains("'hpea', 1280.0, -6400.0", map.Script);
     }
 
+    // As World Editor writes them (3.0.1, 2026-12-24).
+    [InstallTheory]
+    [InlineData("ACmf", null, "manashieldon")] // the data of these two leave out what the ability with their effect has
+    [InlineData("AIdv", null, "divineshield")]
+    [InlineData("Anhe", null, "healon")]
+    [InlineData("Anhe", "aoro ", "")] // the map has emptied it
+    [InlineData("ACsa", "aoru ", "flamingarrows")]
+    [InlineData("AHhb", null, null)]
+    [InlineData("AHhb", "aoru unholy", "holybolt")]
+    public void A_placed_units_ability_is_turned_on_with_the_order_World_Editor_gives(string ability, string? changed, string? order)
+    {
+        using var map = EditedMap.Of(InstallMaps.LostTemple);
+        if (changed != null)
+        {
+            map.Map.Part<ObjectsPart>().Set(ObjectKind.Ability, ability, [new NewValue(changed[..4], 0, changed[5..])]);
+        }
+
+        map.Units(units =>
+        {
+            var unit = New("hpea", 1280, -6400);
+            unit.AbilityData.Add(new ModifiedAbilityData { AbilityId = ability.FromRawcode(), IsAutocastActive = true, HeroAbilityLevel = 1 });
+            units.Add(unit);
+        });
+
+        Assert.Equal("", map.Save());
+
+        Assert.Equal(
+            order == null ? [] : [$"    call IssueImmediateOrder( u, \"{order}\" )"],
+            Function(map.Script, "function CreateUnitsForPlayer0 takes nothing returns nothing", "endfunction").Where(line => line.Contains("Order(")));
+    }
+
     private static UnitData New(string type, float x, float y, bool item = false) => new()
     {
         TypeId = type.FromRawcode(),

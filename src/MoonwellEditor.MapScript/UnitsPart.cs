@@ -4,7 +4,6 @@ using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
-using War3Net.Build.Providers;
 using War3Net.Build.Widget;
 using War3Net.CodeAnalysis;
 using War3Net.CodeAnalysis.Jass;
@@ -193,7 +192,8 @@ internal sealed partial class UnitsPart : PlacedPart
 /// <summary>The lines that make units, in the body of an owner's function.</summary>
 internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles files, IReadOnlySet<string> names)
 {
-    private const string HauntedMine = "ugol";
+    // The ability of a haunted gold mine.
+    private const string HauntedMine = "Abgm";
 
     // Is on in the owner's number of a night elf building that was placed uprooted.
     private const int Uprooted = 0x10000;
@@ -224,7 +224,9 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     {
         if (unit.IsRandomUnit() || unit.IsRandomBuilding())
         {
-            Choose(unit);
+            ItemDrops.Choose(writer, files, "unitID", unit.RandomData, any => unit.IsRandomBuilding()
+                ? JassExpression.InvokeSpaced("ChooseRandomNPBuilding")
+                : JassExpression.InvokeSpaced("ChooseRandomCreep", JassLiteral.Int(any.Level)));
             writer.WriteIf("(unitID != -1)");
             Make(unit, name, "unitID", files.Skins ? "unitID" : null);
             Set(unit, place, name);
@@ -234,7 +236,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 
         // A haunted gold mine has a native of its own, which makes it with its mine.
         var skin = unit.SkinId == 0 ? unit.TypeId : unit.SkinId;
-        if (unit.TypeId.ToRawcode() == HauntedMine)
+        if (Has(unit, HauntedMine))
         {
             writer.WriteSet(name, JassExpression.InvokeSpaced("CreateBlightedGoldmine", ["p", .. Place(unit)]));
         }
@@ -276,62 +278,33 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     private static string[] Place(UnitData unit) =>
         [JassLiteral.Real(unit.Position.X), JassLiteral.Real(unit.Position.Y), Degrees(unit.Rotation)];
 
-    // Chooses the type of a random unit or building.
-    private void Choose(UnitData unit)
-    {
-        switch (unit.RandomData)
-        {
-            case RandomUnitAny any:
-                writer.WriteSet("unitID", unit.IsRandomBuilding()
-                    ? JassExpression.InvokeSpaced("ChooseRandomNPBuilding")
-                    : JassExpression.InvokeSpaced("ChooseRandomCreep", JassLiteral.Int(any.Level)));
-                break;
+    // Whether a unit's type has one of some abilities, or a custom one based on it.
+    private bool Has(UnitData unit, params string[] abilities) => (files.Field(unit.TypeId.ToRawcode(), "uabi") ?? "").Split(',')
+        .Any(each => abilities.Contains(files.BaseOf(each) ?? each));
 
-            case RandomUnitGlobalTable global:
-                var place = files.Info.RandomUnitTables?.FindIndex(table => table.Index == global.TableId) ?? -1;
-                writer.WriteSet("unitID", $"{RandomGroupsPart.ArrayOf(place >= 0 ? place : global.TableId)}[{global.Column}]");
-                break;
-
-            case RandomUnitCustomTable custom:
-                ItemDrops.Distribute(writer, custom.RandomUnits.Select(each => (
-                    RandomUnitProvider.IsRandomUnit(each.UnitId, out var level)
-                        ? JassExpression.Invoke("ChooseRandomCreep", JassLiteral.Int(level))
-                        : JassLiteral.FourCC(each.UnitId),
-                    each.Chance)));
-                writer.WriteSet("unitID", JassExpression.InvokeSpaced("RandomDistChoose"));
-                break;
-        }
-    }
-
-    // What is set on a unit once it is made.
+    // What is set on a unit once it is made. World Editor leaves a life or mana of 0 to the type, as it does one of -1.
     private void Set(UnitData unit, int place, string name)
     {
         var type = unit.TypeId.ToRawcode();
-        var abilities = (files.Field(type, "uabi") ?? "").Split(',');
-        if (unit.HP != -1)
+        if (unit.HP > 0)
         {
             writer.WriteSet("life", JassExpression.InvokeSpaced("GetUnitState", name, "UNIT_STATE_LIFE"));
             writer.WriteCall("SetUnitState", name, "UNIT_STATE_LIFE", JassExpression.Multiply(JassLiteral.Real(unit.HP * 0.01f, 2), "life"));
         }
 
-        if (unit.MP != -1)
+        if (unit.MP > 0)
         {
             writer.WriteCall("SetUnitState", name, "UNIT_STATE_MANA", JassLiteral.Int(unit.MP));
         }
 
-        // A gold mine, haunted or not, or any unit given its ability.
-        if (unit.IsGoldMine() || type == HauntedMine || abilities.Contains("Agld"))
+        // A gold mine, as it is, entangled or haunted.
+        if (Has(unit, "Agld", "Aegm", HauntedMine))
         {
             writer.WriteCall("SetResourceAmount", name, JassLiteral.Int(unit.GoldAmount));
         }
 
-        if (unit.TargetAcquisition != -1f)
-        {
-            writer.WriteCall("SetUnitAcquireRange", name, JassLiteral.Real(unit.TargetAcquisition == -2f ? 200f : unit.TargetAcquisition));
-        }
-
         // Units from old maps have a region without being waygates.
-        if (unit.WaygateDestinationRegionId != -1 && abilities.Contains("Awrp")
+        if (unit.WaygateDestinationRegionId != -1 && Has(unit, "Awrp")
             && files.Regions.SingleOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
         {
             var region = TriggerNames.Region(to.Name);
@@ -346,6 +319,11 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         if (color != -1)
         {
             writer.WriteCall("SetUnitColor", name, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
+        }
+
+        if (unit.TargetAcquisition != -1f)
+        {
+            writer.WriteCall("SetUnitAcquireRange", name, JassLiteral.Real(unit.TargetAcquisition == -2f ? 200f : unit.TargetAcquisition));
         }
 
         foreach (var ability in unit.AbilityData)
@@ -388,15 +366,19 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             }
         }
 
-        // An autocast ability is turned on or off by its order; one with no order to turn it on has only its order.
-        var order = ability.IsAutocastActive
-            ? files.Field(id, "aoro") is { Length: > 0 } on ? on : files.Field(id, "aord")
-            : files.Field(id, "aorf");
-        if (order is { Length: > 0 })
+        if (Order(id, ability.IsAutocastActive) is { } order)
         {
             writer.WriteCall("IssueImmediateOrder", name, JassLiteral.String(order));
         }
     }
+
+    // The order for an ability that is on, or off; null for none. An autocast ability has orders to turn it on and off. One that
+    // is turned on by its own order (Defend) has another to undo that, and one that is only cast has neither. For a custom
+    // ability World Editor looks at the one it is based on, and then writes what its own field has, an empty order for none.
+    private string? Order(string ability, bool on) =>
+        files.BaseOf(ability) is { } standard ? Order(standard, on: true) == null ? null : files.Field(ability, on ? "aoro" : "aorf") ?? ""
+        : on ? files.Field(ability, "aoro") ?? (files.Field(ability, "aoru") == null ? null : files.Field(ability, "aord"))
+        : files.Field(ability, "aorf");
 }
 
 /// <summary>The lines of <c>CreateAllItems</c>.</summary>
@@ -443,9 +425,17 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
         var (x, y) = (JassLiteral.Real(item.Position.X), JassLiteral.Real(item.Position.Y));
         if (item.IsRandomItem())
         {
-            Choose(item);
+            ItemDrops.Choose(writer, files, "itemID", item.RandomData, any => ItemDrops.Random(files, (int)any.Class, any.Level));
             writer.WriteIf("(itemID != -1)");
-            Make("CreateItem", "itemID", x, y);
+            if (files.Skins)
+            {
+                Make("BlzCreateItemWithSkin", "itemID", x, y, "itemID");
+            }
+            else
+            {
+                Make("CreateItem", "itemID", x, y);
+            }
+
             writer.WriteEndIf();
             return;
         }
@@ -470,22 +460,6 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             {
                 writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
             }
-        }
-    }
-
-    // Chooses the type of a random item.
-    private void Choose(UnitData item)
-    {
-        switch (item.RandomData)
-        {
-            case RandomUnitAny any:
-                writer.WriteSet("itemID", ItemDrops.Random(files, any.Class, any.Level));
-                break;
-
-            case RandomUnitCustomTable custom:
-                ItemDrops.Distribute(writer, custom.RandomUnits.Select(each => (ItemDrops.Item(files, each.UnitId), each.Chance)));
-                writer.WriteSet("itemID", JassExpression.InvokeSpaced("RandomDistChoose"));
-                break;
         }
     }
 }

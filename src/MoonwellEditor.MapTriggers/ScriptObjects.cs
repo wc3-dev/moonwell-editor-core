@@ -9,7 +9,7 @@ namespace MoonwellEditor.MapTriggers;
 /// <summary>What a map's script takes from its objects, each looked up once.</summary>
 internal sealed class ScriptObjects(ObjectsPart objects)
 {
-    private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string>?> _values = [];
+    private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string?>?> _values = [];
 
     /// <summary>The objects as the map had them before a save, for one that changes them.</summary>
     /// <param name="map">The open map.</param>
@@ -25,7 +25,12 @@ internal sealed class ScriptObjects(ObjectsPart objects)
     public ScriptSources With(Func<string, byte[]?> read) => new(
         read,
         Value,
-        id => objects.Find(ObjectKind.Destructable, id) != null);
+        id => objects.Find(ObjectKind.Destructable, id) != null)
+    {
+        BaseOf = BaseOf,
+    };
+
+    private string? BaseOf(string ability) => objects.BaseOf(ObjectKind.Ability, ability) is var standard && standard != ability ? standard : null;
 
     // An object's value of a field, at its first level. The field's first letter says whose it is.
     private string? Value(string id, string field)
@@ -42,10 +47,17 @@ internal sealed class ScriptObjects(ObjectsPart objects)
             _values[(kind, id)] = values = objects.Find(kind, id)?.Fields
                 .Where(each => each.Level <= 1)
                 .GroupBy(each => each.Id, StringComparer.Ordinal)
-                .ToDictionary(each => each.Key, each => each.First().Value, StringComparer.Ordinal);
+                .ToDictionary(
+                    each => each.Key,
+                    each => each.First() is { Value.Length: 0, Changed: false } ? null : each.First().Value,
+                    StringComparer.Ordinal);
         }
 
-        return values?.GetValueOrDefault(field);
+        // An order that a standard ability's data leaves out is that of the ability whose effect it has.
+        return values?.GetValueOrDefault(field)
+            ?? (field is "aoro" or "aorf" or "aoru" && BaseOf(id) == null && objects.EffectOf(id) is { } effect && effect != id
+                ? Value(effect, field)
+                : null);
     }
 
     // The map as its files were before a save.

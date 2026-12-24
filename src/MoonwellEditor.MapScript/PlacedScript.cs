@@ -270,23 +270,18 @@ public static partial class PlacedScript
 
         foreach (var kind in new[] { UnitsPart.UnitKind, UnitsPart.ItemKind, DestructablesPart.DestructableKind })
         {
-            var variables = script.Variables(kind).Select(at => script.Lines[at]).ToList();
-            var kept = variables.FindAll(line => triggers.Named.Contains(Script.NameIn(line)) || script.Uses(Script.NameIn(line)));
-            if (kept.Count < variables.Count)
-            {
-                script.PutVariables(kind, kept);
-            }
+            script.RemoveVariables(kind, name => !triggers.Named.Contains(name) && !script.Uses(name));
         }
 
         return null;
     }
 
-    // Puts a unit's or an item's variable among the globals, in the order of the file.
+    // Puts a unit's or an item's variable among the globals, in the order of the file, where units and items are mixed.
     private static bool Declare(Script script, string name, PlacedFiles files, IReadOnlySet<string> all)
     {
         var before = files.Units.Select(UnitsPart.NameOf).TakeWhile(each => each != name).Where(all.Contains);
         return UnitsPart.KindOf(name) is { } kind && script.AddVariable(
-            kind,
+            [UnitsPart.UnitKind, UnitsPart.ItemKind],
             ScriptLines.Variables(files, kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
             before.ToHashSet(StringComparer.Ordinal));
     }

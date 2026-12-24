@@ -297,7 +297,7 @@ internal static class ThingEdits
             HeroLevel = unit ? 1 : 0,
             CustomPlayerColorId = -1,
             WaygateDestinationRegionId = -1,
-            RandomData = new RandomUnitAny { Level = 1, Class = ItemClass.Permanent },
+            RandomData = new RandomUnitAny { Level = 1 },
         };
     }
 }

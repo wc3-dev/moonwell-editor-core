@@ -255,6 +255,33 @@ public sealed class ThingEditsTests
         Assert.Equal(9, map.Terrain.Properties(start).Owner);
     }
 
+    // In the file a placed item's class is one more than in the name of a random item that is dropped, and 0 is any (seen in the
+    // scripts World Editor 3.0.1 writes for them, 2026-12-24).
+    [InstallTheory]
+    [InlineData(8, 0)]
+    [InlineData(0, 1)]
+    [InlineData(5, 6)]
+    [InlineData(7, 8)]
+    public void The_class_of_a_placed_random_item_is_written_with_World_Editors_number(int picked, int stored)
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var item = map.Place(ThingKind.Item, ThingRules.RandomItem, x, y);
+        Assert.Equal(8, map.Terrain.Properties(item).Random!.Class);
+
+        void Pick(int number) => map.Do(edit => Properties.Set(
+            edit, new SetPropertiesArgs([item], new ThingValues(Random: new RandomPick(PickFrom.Any, 3, number, 0, 0, [])))));
+        Pick(picked);
+
+        Assert.Equal(picked, map.Terrain.Properties(item).Random!.Class);
+        map.Map.Save();
+        var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units;
+        Assert.Equal(stored, (int)Assert.IsType<RandomUnitAny>(saved.Single(each => each.TypeId.ToRawcode() == "iDNR").RandomData).Class);
+
+        // The one War3Net would not read again.
+        Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Pick(6)).Code);
+    }
+
     [InstallFact]
     public void The_players_are_the_maps_and_the_neutral_ones()
     {
@@ -293,6 +320,21 @@ public sealed class ThingEditsTests
         Assert.Equal((before.Health, before.Mana, before.Level, before.Facing), (after.Health, after.Mana, after.Level, after.Facing));
         Assert.Empty(after.Items);
         Assert.Empty(after.Drops);
+    }
+
+    // What World Editor's script makes of a 0 (3.0.1, 2026-12-24).
+    [InstallFact]
+    public void A_life_or_mana_of_nothing_is_the_types()
+    {
+        using var map = EditedMap.OfFixture("we-heavy-archive/ObjectEditorTest.w3x");
+        var number = map.Place(ThingKind.Unit, "hmpr", 0, 0);
+        void Set(ThingValues values) => map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], values)));
+        Set(new ThingValues(Health: 1, Mana: 1));
+        Assert.Equal((1, 1), (map.Terrain.Properties(number).Health, map.Terrain.Properties(number).Mana));
+
+        Set(new ThingValues(Health: 0, Mana: 0));
+
+        Assert.Equal((-1, -1), (map.Terrain.Properties(number).Health, map.Terrain.Properties(number).Mana));
     }
 
     // The units' file of a map that does not need the expansion has no room for them (World Editor 3.0.1).

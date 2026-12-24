@@ -3,6 +3,7 @@ using MoonwellEditor.Files;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -45,6 +46,10 @@ internal static class SmallMap
     /// <summary>Its doodads and destructables, changed.</summary>
     public static byte[] Doodads(Action<List<DoodadData>> change) => With(
         MapDoodads.FileName, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads => change(doodads.Doodads));
+
+    /// <summary>Its info, changed.</summary>
+    public static byte[] Info(Action<MapInfo> change) =>
+        With(MapInfo.FileName, reader => reader.ReadMapInfo(), (writer, info) => writer.Write(info), change);
 
     /// <summary>A region round the middle of the map.</summary>
     public static Region NewRegion(string name) =>
@@ -97,16 +102,26 @@ internal static class SmallMap
     }
 
     /// <summary>
-    /// A script after a save that changes one of the map's files. <paramref name="fields"/> has what the game's data says of
-    /// objects, as "id field value".
+    /// A script after a save that changes one of the map's files. <paramref name="info"/> is the map's info when it is not its
+    /// own, and <paramref name="fields"/> has what the game's data says of objects, as "id field value", or as "id base value".
     /// </summary>
     public static ScriptChange Save(
-        string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null, params string[] fields)
+        string script,
+        string file,
+        byte[] before,
+        byte[] after,
+        TriggerCode? triggers = null,
+        byte[]? info = null,
+        IReadOnlyList<string>? fields = null)
     {
         string? Field(string id, string field) =>
-            fields.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2];
-        ScriptSources Files(byte[] bytes) =>
-            new(name => name == file ? bytes : Store.Read(name), Field, id => id == "LTlt");
+            fields?.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2]
+                is { Length: > 0 } value ? value : null;
+        ScriptSources Files(byte[] bytes) => new(
+            name => name == file ? bytes : name == MapInfo.FileName && info != null ? info : Store.Read(name), Field, id => id == "LTlt")
+        {
+            BaseOf = id => Field(id, "base"),
+        };
 
         return PlacedScript.Write(
             script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);

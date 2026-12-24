@@ -1495,7 +1495,7 @@ export type RandomPick = {
   from: PickFrom;
   /** Of any: the level; -1 for all. */
   level: number;
-  /** Of any, for an item: the number of its class; 8 for all. */
+  /** Of any, for an item: the number of its class; 8 for all. A placed one cannot have 6. */
   class: number;
   /** Of a group: its number. */
   group: number;

@@ -1,6 +1,6 @@
 using MoonwellEditor.Files;
 using War3Net.Build.Info;
-using War3Net.Build.Providers;
+using War3Net.Build.Widget;
 using War3Net.CodeAnalysis;
 using War3Net.CodeAnalysis.Jass;
 using War3Net.CodeAnalysis.Jass.Extensions;
@@ -20,8 +20,12 @@ internal sealed class RandomGroupsPart : PlacedPart
 
     protected override string Kind => "gg_rg_";
 
-    /// <summary>A group's array: World Editor numbers a group by its place in the map's list, not by the group's own number.</summary>
-    public static string ArrayOf(int place) => $"gg_rg_{place:D3}";
+    /// <summary>What the map's groups have for something that is picked from one.</summary>
+    public static string PositionOf(PlacedFiles files, RandomUnitGlobalTable picked)
+    {
+        var place = files.Info.RandomUnitTables?.FindIndex(table => table.Index == picked.TableId) ?? -1;
+        return $"{ArrayOf(place >= 0 ? place : picked.TableId)}[{picked.Column}]";
+    }
 
     public override Content Write(PlacedFiles files, IReadOnlySet<string> names)
     {
@@ -44,7 +48,7 @@ internal sealed class RandomGroupsPart : PlacedPart
             writer.WriteLine();
             for (var place = 0; place < groups.Count; place++)
             {
-                Group(writer, groups[place], place);
+                Group(writer, files, groups[place], place);
             }
 
             writer.EndFunction();
@@ -52,17 +56,15 @@ internal sealed class RandomGroupsPart : PlacedPart
         }));
     }
 
-    private static void Group(IndentedTextWriter writer, RandomUnitTable group, int place)
+    // World Editor numbers a group by its place in the map's list, not by the group's own number.
+    private static string ArrayOf(int place) => $"gg_rg_{place:D3}";
+
+    private static void Group(IndentedTextWriter writer, PlacedFiles files, RandomUnitTable group, int place)
     {
         void Set(int position, string unit) => writer.WriteSet($"{ArrayOf(place)}[{position}]", unit);
 
         writer.WriteComment($"Group {place} - {group.Name}");
-        writer.WriteCall("RandomDistReset");
-        for (var set = 0; set < group.UnitSets.Count; set++)
-        {
-            writer.WriteCall("RandomDistAddItem", JassLiteral.Int(set), JassLiteral.Int(group.UnitSets[set].Chance));
-        }
-
+        ItemDrops.Distribute(writer, group.UnitSets.Select((set, number) => (JassLiteral.Int(number), set.Chance)));
         writer.WriteSet("curset", JassExpression.InvokeSpaced("RandomDistChoose"));
         writer.WriteLine();
         for (var set = 0; set < group.UnitSets.Count; set++)
@@ -78,10 +80,7 @@ internal sealed class RandomGroupsPart : PlacedPart
 
             for (var position = 0; position < group.Types.Count; position++)
             {
-                var id = group.UnitSets[set].UnitIds[position];
-                Set(position, RandomUnitProvider.IsRandomUnit(id, out var level)
-                    ? JassExpression.InvokeSpaced("ChooseRandomCreep", JassLiteral.Int(level))
-                    : id == 0 ? "-1" : JassLiteral.FourCC(id));
+                Set(position, ItemDrops.Thing(files, group.UnitSets[set].UnitIds[position]));
             }
         }
 

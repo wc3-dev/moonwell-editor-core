@@ -41,8 +41,8 @@ internal static class Properties
             thing.IsFixed(),
             doodad?.Life ?? 100,
             kind is ThingKind.Unit or ThingKind.StartLocation ? unit!.OwnerId : -1,
-            unit?.HP ?? -1,
-            unit?.MP ?? -1,
+            Own(unit?.HP),
+            Own(unit?.MP),
             unit?.GoldAmount ?? 0,
             unit?.TargetAcquisition ?? -1,
             unit?.HeroLevel ?? 0,
@@ -85,6 +85,9 @@ internal static class Properties
             Set(edit, unit, values, kind);
         }
     });
+
+    // A unit's life or mana, or -1 for its type's: World Editor makes a unit with 0 as one with its type's, too.
+    private static int Own(int? value) => value is > 0 ? value.Value : -1;
 
     // A table of the map's takes the place of the thing's own drops, and the other way round.
     private static void SetDrops(WidgetData thing, ThingValues values)
@@ -164,8 +167,8 @@ internal static class Properties
             return;
         }
 
-        unit.HP = Math.Max(values.Health ?? unit.HP, -1);
-        unit.MP = Math.Max(values.Mana ?? unit.MP, -1);
+        unit.HP = values.Health is { } health ? Own(health) : unit.HP;
+        unit.MP = values.Mana is { } mana ? Own(mana) : unit.MP;
         unit.GoldAmount = Math.Max(values.Gold ?? unit.GoldAmount, 0);
         unit.TargetAcquisition = values.Acquisition ?? unit.TargetAcquisition;
         unit.HeroLevel = values.Level is { } level ? Math.Max(level, 1) : unit.HeroLevel;

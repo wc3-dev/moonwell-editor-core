@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -48,13 +49,7 @@ public sealed class PlacedScriptTests
             MapUnits.FileName,
             SmallMap.File(MapUnits.FileName),
             units,
-            null,
-            "ugol ubdg 1",
-            "etol ubdg 1",
-            "ngni ubdg 1",
-            "ANms aher 1",
-            "ANms aorf manashieldoff",
-            "AUds aher 0").Text!;
+            fields: ["ugol ubdg 1", "ugol uabi Abgs,Abgm", "etol ubdg 1", "ngni ubdg 1", "ANms aher 1", "ANms aorf manashieldoff", "AUds aher 0"]).Text!;
 
         Assert.Equal(
             """
@@ -80,9 +75,9 @@ public sealed class PlacedScriptTests
                 .Split("\r\n").Where(line => line.Length > 0 && line != "end" && !line.StartsWith("local ", StringComparison.Ordinal))));
     }
 
-    // As World Editor writes it (3.0.1, 2026-12-24).
+    // As World Editor writes them (3.0.1, 2026-12-24).
     [Fact]
-    public void A_random_item_of_a_class_is_chosen_with_filters_and_one_of_any_class_is_not()
+    public void A_random_item_is_chosen_by_its_class_only_where_the_map_sorts_items_into_classes()
     {
         var units = SmallMap.Units(units =>
         {
@@ -91,15 +86,218 @@ public sealed class PlacedScriptTests
             {
                 Items =
                 {
-                    new RandomItemSetItem { ItemId = "YkI1".FromRawcode(), Chance = 50 }, new RandomItemSetItem { ItemId = "YYI2".FromRawcode(), Chance = 50 },
+                    new RandomItemSetItem { ItemId = "YkI1".FromRawcode(), Chance = 50 }, new RandomItemSetItem { ItemId = "YYI2".FromRawcode(), Chance = 30 },
+                    new RandomItemSetItem { ItemId = "YpI/".FromRawcode(), Chance = 20 }, // equipment of any level
                 },
             });
         });
 
+        string Written(bool classes) => SmallMap.Save(
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, info: SmallMap.Info(info => Sort(info, classes))).Text!;
+
+        var sorted = Written(classes: true);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_POWERUP, 1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 50)\r\n", sorted);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_ANY, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 30)\r\n", sorted);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_EQUIPMENT, -1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 20)\r\n", sorted);
+        var unsorted = Written(classes: false);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItem(1), 50)\r\n", unsorted);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItem(2), 30)\r\n", unsorted);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItem(-1), 20)\r\n", unsorted);
+    }
+
+    // Likewise. The number of a placed item's class is one more than in the name of a random item that is dropped.
+    [Theory]
+    [InlineData(0, "ANY")]
+    [InlineData(1, "PERMANENT")]
+    [InlineData(2, "CHARGED")]
+    [InlineData(3, "POWERUP")]
+    [InlineData(4, "ARTIFACT")]
+    [InlineData(5, "PURCHASABLE")]
+    [InlineData(6, "CAMPAIGN")]
+    [InlineData(8, "EQUIPMENT")] // 7, MISCELLANEOUS, War3Net does not read
+    public void A_placed_random_item_is_made_with_its_class_and_skin(int number, string name)
+    {
+        var items = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("iDNR", 3, 100, 200, item: true));
+            units[^1].RandomData = new RandomUnitAny { Level = 4, Class = (ItemClass)number };
+        });
+
+        string Written(bool classes) => SmallMap.Save(
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), items, info: SmallMap.Info(info => Sort(info, classes))).Text!;
+
+        Assert.Contains(
+            $"""
+            itemID = ChooseRandomItemExWithFilter(ITEM_TYPE_{name}, 4, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)
+            if (itemID ~= -1) then
+            i = BlzCreateItemWithSkin(itemID, 100.0, 200.0, itemID)
+            end
+            end
+            """.ReplaceLineEndings("\r\n"),
+            Written(classes: true));
+        Assert.Contains("itemID = ChooseRandomItem(4)\r\n", Written(classes: false));
+    }
+
+    // Likewise: 5 is the group's own number, and its array has that of its place in the map's list.
+    [Fact]
+    public void Random_things_are_chosen_from_lists_and_from_the_maps_groups()
+    {
+        var units = SmallMap.Units(units =>
+        {
+            var list = new RandomUnitCustomTable();
+            list.RandomUnits.AddRange(new[] { ("nmrl", 40), ("YYU3", 20), ("YYB/", 10), ("YjI2", 5), ("", 5) }
+                .Select(each => new RandomUnitTableUnit { UnitId = each.Item1.Length == 0 ? 0 : each.Item1.FromRawcode(), Chance = each.Item2 }));
+            units.AddRange([SmallMap.NewUnit("uDNR", 3), SmallMap.NewUnit("iDNR", 4, item: true)]);
+            units[^2].RandomData = list;
+            units[^1].RandomData = new RandomUnitGlobalTable { TableId = 5, Column = 1 };
+        });
+        var info = SmallMap.Info(info =>
+        {
+            Sort(info, classes: false);
+            info.RandomUnitTables!.Add(new RandomUnitTable
+            {
+                Index = 5,
+                Name = "Camp",
+                Types = { WidgetType.Unit, WidgetType.Item },
+                UnitSets = { new RandomUnitSet { Chance = 60, UnitIds = ["YYU/".FromRawcode(), "YYI1".FromRawcode()] } },
+            });
+        });
+
+        var grouped = SmallMap.Save(SmallMap.Script, MapInfo.FileName, SmallMap.File(MapInfo.FileName), info).Text!;
+
+        var script = SmallMap.Save(grouped, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, info: info).Text;
+
+        Assert.Contains("RandomDistReset()\r\nRandomDistAddItem(0, 60)\r\nRandomDistAddItem(-1, 40)\r\ncurset = RandomDistChoose()\r\n", grouped);
+        Assert.Contains("gg_rg_000[0] = ChooseRandomCreep(-1)\r\ngg_rg_000[1] = ChooseRandomItem(1)\r\n", grouped);
+        Assert.Contains(
+            """
+            RandomDistReset()
+            RandomDistAddItem(FourCC("nmrl"), 40)
+            RandomDistAddItem(ChooseRandomCreep(3), 20)
+            RandomDistAddItem(ChooseRandomNPBuilding(), 10)
+            RandomDistAddItem(ChooseRandomItem(2), 5)
+            RandomDistAddItem(-1, 5)
+            RandomDistAddItem(-1, 20)
+            unitID = RandomDistChoose()
+            """.ReplaceLineEndings("\r\n"),
+            script);
+        Assert.Contains("itemID = gg_rg_000[1]\r\n", script);
+    }
+
+    // Likewise.
+    [Theory]
+    [InlineData("Agld", "u = BlzCreateUnitWithSkin(p, FourCC(\"h000\"), 0.0, 0.0, 0.000, FourCC(\"h000\"))\r\nSetResourceAmount(u, 777)")]
+    [InlineData("Aegm", "u = BlzCreateUnitWithSkin(p, FourCC(\"h000\"), 0.0, 0.0, 0.000, FourCC(\"h000\"))\r\nSetResourceAmount(u, 777)")]
+    [InlineData("Abgm", "u = CreateBlightedGoldmine(p, 0.0, 0.0, 0.000)\r\nSetResourceAmount(u, 777)")]
+    [InlineData("Avul", "u = BlzCreateUnitWithSkin(p, FourCC(\"h000\"), 0.0, 0.0, 0.000, FourCC(\"h000\"))\r\nend")]
+    public void A_unit_is_a_mine_by_its_ability_or_one_based_on_it(string ability, string expected)
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("h000", 3));
+            units[^1].GoldAmount = 777;
+        });
+
+        string? Written(params string[] fields) =>
+            SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, fields: fields).Text;
+
+        Assert.Contains(expected, Written($"h000 uabi Adef,{ability}"));
+        Assert.Contains(expected, Written("h000 uabi Adef,A000", $"A000 base {ability}"));
+    }
+
+    // Likewise, on a waygate with a gold mine's ability and an inventory, which has everything a unit can have.
+    [Fact]
+    public void A_units_own_values_are_set_in_World_Editors_order()
+    {
+        var units = SmallMap.Units(units =>
+        {
+            var unit = SmallMap.NewUnit("h000", 3);
+            (unit.HP, unit.MP, unit.GoldAmount, unit.TargetAcquisition, unit.CustomPlayerColorId) = (50, 30, 1234, 700, 4);
+            unit.AbilityData.Add(new ModifiedAbilityData { AbilityId = "ACbl".FromRawcode(), IsAutocastActive = true });
+            unit.InventoryData.Add(new InventoryItemData { ItemId = "ratf".FromRawcode(), Slot = 2 });
+            units.Add(unit);
+        });
+
+        var script = SmallMap.Save(
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, fields: ["h000 uabi Agld,AInv", "h000 utcc 1", "ACbl aoro bloodluston"]).Text;
+
+        Assert.Contains(
+            """
+            life = GetUnitState(u, UNIT_STATE_LIFE)
+            SetUnitState(u, UNIT_STATE_LIFE, 0.50 * life)
+            SetUnitState(u, UNIT_STATE_MANA, 30)
+            SetResourceAmount(u, 1234)
+            SetUnitColor(u, ConvertPlayerColor(4))
+            SetUnitAcquireRange(u, 700.0)
+            IssueImmediateOrder(u, "bloodluston")
+            UnitAddItemToSlotById(u, FourCC("ratf"), 2)
+            end
+            """.ReplaceLineEndings("\r\n"),
+            script);
+    }
+
+    [Fact]
+    public void A_life_or_mana_of_nothing_is_left_to_the_type()
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("hmpr", 3));
+            (units[^1].HP, units[^1].MP) = (0, 0);
+        });
+
         var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text;
 
-        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_POWERUP, 1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 50)\r\n", script);
-        Assert.Contains("RandomDistAddItem(ChooseRandomItem(2), 50)\r\n", script);
+        Assert.Contains("FourCC(\"hmpr\"))\r\nend\r\n", script);
+    }
+
+    // Likewise, over all abilities of the game.
+    [Theory]
+    [InlineData(true, "webon", "webon", "weboff", "")] // an autocast ability
+    [InlineData(false, "weboff", "webon", "weboff", "")]
+    [InlineData(true, "web", "", "", "unweb")] // one that is turned on by its order and off by another
+    [InlineData(false, null, "", "", "unweb")]
+    [InlineData(true, null, "", "", "")] // one that is only cast
+    [InlineData(false, null, "", "", "")]
+    public void An_ability_that_can_be_on_gets_the_order_that_turns_it_on_or_off(bool active, string? expected, string on, string off, string undo)
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("hfoo", 3));
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = active });
+        });
+
+        var script = SmallMap.Save(
+            SmallMap.Script,
+            MapUnits.FileName,
+            SmallMap.File(MapUnits.FileName),
+            units,
+            fields: ["A000 aord web", $"A000 aoro {on}", $"A000 aorf {off}", $"A000 aoru {undo}"]).Text;
+
+        Assert.Equal(expected ?? "", Regex.Match(script!, "IssueImmediateOrder\\(u, \"(.*?)\"\\)").Groups[1].Value);
+    }
+
+    // Likewise. An empty order does nothing in the game, but it is what World Editor writes.
+    [Theory]
+    [InlineData("on", "webon", "IssueImmediateOrder(u, \"webon\")")]
+    [InlineData("on", "", "IssueImmediateOrder(u, \"\")")]
+    [InlineData("undo", "", "IssueImmediateOrder(u, \"\")")]
+    [InlineData("", "webon", "end")]
+    public void A_custom_abilitys_own_order_is_written_when_its_base_can_be_on(string has, string own, string expected)
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("hfoo", 3));
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = true });
+        });
+
+        var script = SmallMap.Save(
+            SmallMap.Script,
+            MapUnits.FileName,
+            SmallMap.File(MapUnits.FileName),
+            units,
+            fields: ["A000 base Aweb", "A000 aord web", $"A000 aoro {own}", "Aweb aord web", $"Aweb {(has == "on" ? "aoro" : "aoru")} {has}"]).Text;
+
+        Assert.Contains($"FourCC(\"hfoo\"))\r\n{expected}\r\n", script);
     }
 
     [Theory]
@@ -118,7 +316,7 @@ public sealed class PlacedScriptTests
         });
 
         var script = SmallMap.Save(
-            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), items, null, $"ratf itcc {allowed}", $"ratf itco {color}").Text!;
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), items, fields: [$"ratf itcc {allowed}", $"ratf itco {color}"]).Text!;
 
         var after = Regex.Match(script, @"\r\ni = BlzCreateItemWithSkin\(.*\r\n(?<next>.*)\r\n").Groups["next"].Value;
         Assert.Equal(expected == null ? "end" : $"BlzSetItemColor(i, ConvertPlayerColor({expected}))", after);
@@ -170,7 +368,8 @@ public sealed class PlacedScriptTests
     {
         var units = SmallMap.Units(units => units.AddRange(
         [
-            SmallMap.NewUnit("hpea", 7, 100, 200), SmallMap.NewUnit("hfoo", 2, 300, 400), SmallMap.NewUnit("ratf", 3, 500, 600, item: true),
+            SmallMap.NewUnit("hpea", 7, 100, 200), SmallMap.NewUnit("ratf", 3, 500, 600, item: true), SmallMap.NewUnit("hfoo", 2, 300, 400),
+            SmallMap.NewUnit("ratf", 4, 700, 800, item: true),
         ]));
         var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text!;
 
@@ -181,15 +380,28 @@ public sealed class PlacedScriptTests
         Assert.StartsWith("gg_trg_Kill = nil\r\ngg_unit_hfoo_0002 = nil\r\nfunction InitGlobals()", one.Text);
         Assert.Contains("\r\ngg_unit_hfoo_0002 = BlzCreateUnitWithSkin(p, FourCC(\"hfoo\"), 300.0, 400.0, 0.000, FourCC(\"hfoo\"))\r\n", one.Text);
 
+        // Units and items are mixed among the globals, as they are in the file.
         var all = SmallMap.Save(
-            one.Text!, MapUnits.FileName, units, units, SmallMap.Code("gg_item_ratf_0003", "gg_unit_hfoo_0002", "gg_unit_hpea_0007"));
+            one.Text!,
+            MapUnits.FileName,
+            units,
+            units,
+            SmallMap.Code("gg_item_ratf_0003", "gg_item_ratf_0004", "gg_unit_hfoo_0002", "gg_unit_hpea_0007"));
 
         Assert.Empty(all.Notes);
         Assert.StartsWith(
-            "gg_trg_Kill = nil\r\ngg_unit_hpea_0007 = nil\r\ngg_unit_hfoo_0002 = nil\r\ngg_item_ratf_0003 = nil\r\nfunction InitGlobals()",
+            "gg_trg_Kill = nil\r\ngg_unit_hpea_0007 = nil\r\ngg_item_ratf_0003 = nil\r\ngg_unit_hfoo_0002 = nil\r\ngg_item_ratf_0004 = nil\r\n"
+            + "function InitGlobals()",
             all.Text);
         Assert.Contains("\r\ngg_item_ratf_0003 = BlzCreateItemWithSkin(FourCC(\"ratf\"), 500.0, 600.0, FourCC(\"ratf\"))\r\n", all.Text);
         Assert.Contains("\r\nBlzSetItemColor(gg_item_ratf_0003, ConvertPlayerColor(0))\r\n", all.Text);
+
+        // The others keep their order when one goes.
+        var fewer = SmallMap.Save(
+            all.Text!, MapUnits.FileName, units, units, SmallMap.Code("gg_item_ratf_0003", "gg_item_ratf_0004", "gg_unit_hpea_0007"));
+
+        Assert.StartsWith(
+            "gg_trg_Kill = nil\r\ngg_unit_hpea_0007 = nil\r\ngg_item_ratf_0003 = nil\r\ngg_item_ratf_0004 = nil\r\nfunction InitGlobals()", fewer.Text);
     }
 
     // The editor before this one set a unit that a trigger named for the first time in a line of its own. It then took the
@@ -432,6 +644,11 @@ public sealed class PlacedScriptTests
             ],
             change.Notes);
     }
+
+    // Whether a map sorts its items into classes, a checkbox of World Editor's map options.
+    private static void Sort(MapInfo info, bool classes) => info.MapFlags = classes
+        ? info.MapFlags | MapFlags.UseItemClassificationSystem
+        : info.MapFlags & ~MapFlags.UseItemClassificationSystem;
 
     // The script after a save that puts the first thing in one of the map's files.
     private static string PlaceFirst(string file)
