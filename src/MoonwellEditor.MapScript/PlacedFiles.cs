@@ -3,6 +3,7 @@ using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
+using War3Net.Build.Script;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.MapScript;
@@ -20,9 +21,10 @@ public sealed record ScriptSources(
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
 {
-    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 7000 of 3.0.0
-    // (and of the last 2.0.4) and 7003 of 3.0.1.
+    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 6140 the first
+    // known that filters random items, 7000 of 3.0.0 (and of the last 2.0.4) and 7003 of 3.0.1.
     private const int Editor129 = 6060;
+    private const int EditorWithFilters = 6140;
     private const int Editor300 = 7000;
     private const int Editor301 = 7003;
 
@@ -33,6 +35,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapCameras?> _cameras;
     private readonly Lazy<MapDoodads?> _doodads;
     private readonly Lazy<MapEnvironment?> _terrain;
+    private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
 
     public PlacedFiles(ScriptSources sources)
@@ -44,6 +47,7 @@ internal sealed class PlacedFiles
         _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
     }
 
@@ -64,6 +68,25 @@ internal sealed class PlacedFiles
 
     public MapDoodads? Doodads => _doodads.Value;
 
+    /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
+    public IReadOnlyList<string> UserCode
+    {
+        get
+        {
+            try
+            {
+                return _userCode.Value is { } code
+                    ? [.. code.CustomTextTriggers.Prepend(code.GlobalCustomScriptCode).Select(text => text?.Code?.TrimEnd('\0') ?? "")]
+                    : [];
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // War3Net throws whatever a broken file makes it throw.
+                return [];
+            }
+        }
+    }
+
     /// <summary>True for a map whose script is Lua.</summary>
     public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;
 
@@ -75,6 +98,9 @@ internal sealed class PlacedFiles
 
     /// <summary>Whether the map was saved with World Editor 3.0 or later.</summary>
     public bool Editor3 => (int)Info.EditorVersion >= Editor300;
+
+    /// <summary>Whether the choice of a random item of a class has filters, which are always for any item.</summary>
+    public bool ItemFilters => (int)Info.EditorVersion >= EditorWithFilters;
 
     /// <summary>The native that gives an item its colour: World Editor 3.0.1 calls it by its newer name.</summary>
     public string ColorsItem => (int)Info.EditorVersion >= Editor301 ? "BlzSetItemColor" : "SetItemColor";

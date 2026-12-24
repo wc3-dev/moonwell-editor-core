@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
+using War3Net.Build.Script;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -39,11 +40,13 @@ public static partial class PlacedScript
         "war3map.w3u", "war3mapSkin.w3u", "war3map.w3a", "war3mapSkin.w3a", "war3map.w3t", "war3mapSkin.w3t", "war3map.w3b", "war3mapSkin.w3b",
     ];
 
-    /// <summary>The map's files the parts are made from.</summary>
+    /// <summary>
+    /// The map's files the parts are made from, and the one with the user's own code, which is told from the parts by it.
+    /// </summary>
     public static IReadOnlyList<string> SourceFiles { get; } =
     [
         MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapInfo.FileName, MapEnvironment.FileName,
-        .. ObjectFiles,
+        MapCustomTextTriggers.FileName, .. ObjectFiles,
     ];
 
     /// <summary>
@@ -70,7 +73,7 @@ public static partial class PlacedScript
         Script old;
         try
         {
-            old = new Script(script, now.Lua);
+            old = new Script(script, now.Lua, was.UserCode);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -146,7 +149,7 @@ public static partial class PlacedScript
     internal static (bool Any, string? Difference, string? Text) Rewrite(string text, ScriptSources sources, PlacedPart part)
     {
         var files = new PlacedFiles(sources);
-        var script = new Script(text, files.Lua);
+        var script = new Script(text, files.Lua, files.UserCode);
         var have = part.Cut(script);
         var written = part.Write(files, part.NamesIn(script, script.SetThings()));
         var difference = have.Difference(written);
@@ -157,8 +160,8 @@ public static partial class PlacedScript
     [GeneratedRegex(@"(?<!\w)(?:gg_(?:rct|cam|rg|dest)_\w+|(?:ItemTable|Doodad)\d+_DropItems)")]
     private static partial Regex Taken();
 
-    // A native that makes a unit or an item, with its type and place.
-    [GeneratedRegex(@"\((?:p, )?\s*(?:FourCC\(""|')(?<id>.{4})(?:""\)|'), (?<x>-?\d+(?:\.\d+)?), (?<y>-?\d+(?:\.\d+)?)")]
+    // A native that makes a unit or an item, with its type and place, in a line without spaces.
+    [GeneratedRegex(@"\((?:p,)?(?:FourCC\(""|')(?<id>.{4})(?:""\)|'),(?<x>-?\d+(?:\.\d+)?),(?<y>-?\d+(?:\.\d+)?)")]
     private static partial Regex Made();
 
     private static Note NotOurs(PlacedPart part) => new(part, Texts.Get("script.partCut", ("part", part.Title)));
@@ -303,7 +306,13 @@ public static partial class PlacedScript
         for (var i = 0; i < script.Lines.Count; i++)
         {
             var line = script.Lines[i];
-            var match = Made().Match(line);
+            if (!line.Contains(type, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var plain = Content.Plain(line);
+            var match = Made().Match(plain);
             if (!match.Success || match.Groups["id"].Value != type
                 || !Near(match.Groups["x"], placed.Position.X) || !Near(match.Groups["y"], placed.Position.Y))
             {
@@ -314,7 +323,7 @@ public static partial class PlacedScript
             var indent = line[..^text.Length];
             if (UnitsPart.KindOf(name) == UnitsPart.UnitKind)
             {
-                if (!text.StartsWith($"{set}u = ", StringComparison.Ordinal))
+                if (!plain.StartsWith(script.Lua ? "u=" : "setu=", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -324,13 +333,13 @@ public static partial class PlacedScript
             }
 
             // An item is made into nothing, or by World Editor 3.0 and later into i, which gets its colour in the next line.
-            if (text.StartsWith($"{set}i = ", StringComparison.Ordinal))
+            if (plain.StartsWith(script.Lua ? "i=" : "seti=", StringComparison.Ordinal))
             {
                 script.Lines.Insert(i + 1, $"{indent}{set}{name} = i");
                 return true;
             }
 
-            if (script.Lua ? !text.Contains(" = ", StringComparison.Ordinal) : text.StartsWith("call ", StringComparison.Ordinal))
+            if (script.Lua ? !plain.Contains('=') : text.StartsWith("call ", StringComparison.Ordinal))
             {
                 script.Lines[i] = $"{indent}{set}{name} = {(script.Lua ? text : text["call ".Length..])}";
                 return true;

@@ -16,19 +16,18 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
 {
     // How many of the install's 273 maps with a script each part is written back to their own script (a map with nothing of
     // the part counts), and how many have something of it. The rest have a file War3Net cannot read (Roundabout's units,
-    // SilverpineSprint's destructables, DustwallowKeys' terrain), or are GnollWood S2 (random items with
-    // ChooseRandomItemExWithFilter), Monopoly S2 (no blank line after its drop functions' locals) and, for the light,
-    // SilverpineSprint again (a model of the map's own).
+    // SilverpineSprint's destructables, DustwallowKeys' terrain), or are Monopoly S2 (no blank line after its drop functions'
+    // locals) and, for the light, SilverpineSprint again (a model of the map's own).
     private static readonly Dictionary<Type, (int Same, int Made)> Expected = new()
     {
         [typeof(RandomGroupsPart)] = (273, 8),
         [typeof(ItemTablesPart)] = (273, 11),
-        [typeof(UnitsPart)] = (270, 271),
+        [typeof(UnitsPart)] = (271, 271),
         [typeof(DestructablesPart)] = (272, 6),
         [typeof(RegionsPart)] = (273, 58),
         [typeof(CamerasPart)] = (273, 11),
         [typeof(CameraBoundsPart)] = (272, 272),
-        [typeof(StartLocationsPart)] = (272, 272),
+        [typeof(StartLocationsPart)] = (273, 273),
         [typeof(SurroundingsPart)] = (272, 273),
     };
 

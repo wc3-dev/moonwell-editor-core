@@ -105,6 +105,16 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
+        // World Editor saves a map whose script has errors too: the files hold the triggers, whatever becomes of the script.
+        foreach (var (name, bytes) in _document?.FilesFor(save.Read) ?? [])
+        {
+            // The map works without the places of the cards, so its list of imports can stay without their file.
+            if (name != ImportedFiles.MapFileName || map.Store.WriteProblem(name) == null)
+            {
+                save.Put(name, bytes);
+            }
+        }
+
         // A save that failed may have written the script and not what it was made from.
         var last = _attempts.FindLast(attempt => Same(attempt.Script, save.Before(attempt.Name)));
         byte[]? Before(string name) =>
@@ -115,16 +125,6 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         if (changed.Count > 0 || edited != null)
         {
             WriteScript(save, Before, changed, edited, last == null ? _saved?.ScriptNames : null);
-        }
-
-        // World Editor saves a map whose script has errors too: the files hold the triggers, whatever became of the script.
-        foreach (var (name, bytes) in _document?.FilesFor(save.Read) ?? [])
-        {
-            // The map works without the places of the cards, so its list of imports can stay without their file.
-            if (name != ImportedFiles.MapFileName || map.Store.WriteProblem(name) == null)
-            {
-                save.Put(name, bytes);
-            }
         }
     }
 
@@ -185,7 +185,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
 
         if (change.Doodads is { } doodads)
         {
-            save.Put(MapDoodads.FileName, doodads);
+            save.PutAhead(MapDoodads.FileName, doodads);
         }
 
         if (change.Text is { } written)

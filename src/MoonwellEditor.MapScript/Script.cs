@@ -36,18 +36,31 @@ internal sealed partial class Script
 
     private readonly string _lineEnd;
 
+    // The user's own texts that have a line like those World Editor's parts are told by, once for each, with where it is.
+    private readonly IReadOnlyList<(IReadOnlyList<string> Text, int At)> _own;
+
     /// <summary>The script <paramref name="text"/>, in Lua or else in JASS.</summary>
-    public Script(string text, bool lua)
-        : this(
-            text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n",
-            lua,
-            [.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')])
+    /// <param name="text">The script.</param>
+    /// <param name="lua">Whether it is Lua.</param>
+    /// <param name="own">
+    /// The user's own code that is in it, text by text. World Editor writes that as it is, so it can have a function or a banner
+    /// like one of World Editor's.
+    /// </param>
+    public Script(string text, bool lua, IEnumerable<string> own)
+        : this(text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n", lua, LinesOf(text), [.. own.SelectMany(each =>
+        {
+            var lines = LinesOf(each);
+            var from = Math.Max(lines.FindIndex(line => line.Length > 0), 0);
+            var trimmed = lines.GetRange(from, lines.FindLastIndex(line => line.Length > 0) + 1 - from);
+            return Enumerable.Range(0, trimmed.Count).Where(at => SectionOf(trimmed[at], lua) != null).Select(at => (trimmed, at));
+        })])
     {
     }
 
-    private Script(string lineEnd, bool lua, List<string> lines)
+    private Script(string lineEnd, bool lua, List<string> lines, IReadOnlyList<(IReadOnlyList<string> Text, int At)> own)
     {
         _lineEnd = lineEnd;
+        _own = own;
         Lua = lua;
         Lines = lines;
     }
@@ -70,7 +83,7 @@ internal sealed partial class Script
     public int GlobalsEnd => Math.Max(Lua ? Lines.FindIndex(IsFunction) : Lines.IndexOf("endglobals"), 0);
 
     /// <summary>A copy, to change without changing this one.</summary>
-    public Script Copy() => new(_lineEnd, Lua, [.. Lines]);
+    public Script Copy() => new(_lineEnd, Lua, [.. Lines], _own);
 
     /// <summary>The script's text, with the line ends it had.</summary>
     public override string ToString() => string.Join(_lineEnd, Lines);
@@ -92,12 +105,14 @@ internal sealed partial class Script
         var banners = new List<(Section Section, int At)>();
         for (var i = 2; i + 2 < Lines.Count; i++)
         {
-            if (TitleAt(i) is { } section && (banners.Count > 0 || section == Section.CustomScript))
+            if (Lines[i - 2] == Rule && Lines[i - 1] == "//*" && Lines[i + 1] == "//*" && Lines[i + 2] == Rule
+                && SectionAt(i) is { } section)
             {
                 banners.Add((section, i - 2));
             }
         }
 
+        banners.RemoveRange(0, Math.Max(banners.FindIndex(banner => banner.Section == Section.CustomScript), 0));
         return [.. banners.Select((banner, i) =>
             (banner.Section, new LineRange(banner.At, i + 1 < banners.Count ? banners[i + 1].At : Lines.Count)))];
     }
@@ -133,12 +148,12 @@ internal sealed partial class Script
     public (LineRange Custom, LineRange Triggers)? TriggerPlaces() => Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
 
     /// <summary>
-    /// A function without parameters, from its first line to its end; null when the script has none of the name, or it does
-    /// not end.
+    /// A function of World Editor's without parameters, from its first line to its end; null when the script has none of the
+    /// name, or it does not end.
     /// </summary>
     public LineRange? Function(string name)
     {
-        var from = Lines.IndexOf(Lua ? $"function {name}()" : $"function {name} takes nothing returns nothing");
+        var from = StartOf(name);
         return from >= 0 && EndOf(from) is var end and >= 0 ? new LineRange(from, end + 1) : null;
     }
 
@@ -187,7 +202,7 @@ internal sealed partial class Script
 
         var starts = natives.Select(native => (Lua ? "" : "call") + native + "(").ToList();
         return [.. Enumerable.Range(body.From, body.To - body.From)
-            .Where(at => starts.Exists(start => Spaceless(Lines[at]).StartsWith(start, StringComparison.Ordinal)))];
+            .Where(at => starts.Exists(start => Content.Plain(Lines[at]).StartsWith(start, StringComparison.Ordinal)))];
     }
 
     /// <summary>Whether <c>main</c> calls a function of the script's.</summary>
@@ -354,7 +369,7 @@ internal sealed partial class Script
     [GeneratedRegex(@"(?<!\w)gg_(?:unit|item|dest)_.{4}_\d{4,}(?!\w)")]
     private static partial Regex Thing();
 
-    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_(?:unit|item|dest)_.{4}_\d{4,}) = (?:u|i|\w*Create\w*\(.*)$")]
+    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_(?:unit|item|dest)_.{4}_\d{4,})\s*=\s*(?:u|i|\w*Create\w*\(.*)$")]
     private static partial Regex SetThing();
 
     [GeneratedRegex(@"\bgg_[a-z]+_")]
@@ -362,6 +377,33 @@ internal sealed partial class Script
 
     [GeneratedRegex(@"^function (\w+)\(\)$")]
     private static partial Regex LuaFunction();
+
+    private static List<string> LinesOf(string text) => [.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')];
+
+    // The part that a line like this one is World Editor's of: in JASS a banner's title, in Lua a function's first line.
+    private static Section? SectionOf(string line, bool lua) =>
+        !lua ? line.StartsWith(TitleStart, StringComparison.Ordinal) ? Sections.OfTitle(line[TitleStart.Length..]) : null
+        : LuaFunction().Match(line) is { Success: true } match ? Sections.OfFunction(match.Groups[1].Value)
+        : null;
+
+    // The same for a line of the script; null for one in the user's own code.
+    private Section? SectionAt(int line) => SectionOf(Lines[line], Lua) is { } section && !IsOwn(line) ? section : null;
+
+    private bool IsOwn(int line) => _own.Any(own =>
+        own.Text[own.At] == Lines[line] && line >= own.At && Lines.Skip(line - own.At).Take(own.Text.Count).SequenceEqual(own.Text));
+
+    // The first line of World Editor's function of a name; -1 when the script has none.
+    private int StartOf(string function)
+    {
+        var first = Lua ? $"function {function}()" : $"function {function} takes nothing returns nothing";
+        var at = Lines.IndexOf(first);
+        while (at >= 0 && IsOwn(at))
+        {
+            at = Lines.IndexOf(first, at + 1);
+        }
+
+        return at;
+    }
 
     private void Replace(LineRange range, IReadOnlyList<string> written)
     {
@@ -400,21 +442,11 @@ internal sealed partial class Script
         int Comment(string text) => Lines.FindIndex(globals, GlobalsEnd - globals, line => line.Trim() == text);
     }
 
-    // World Editor's versions space a call's parentheses differently.
-    private static string Spaceless(string line) => string.Concat(line.Where(each => !char.IsWhiteSpace(each)));
-
     private static int KindOf(string line) =>
         VariableKind().Match(line) is { Success: true } match ? Array.IndexOf(VariableKinds, match.Value) : -1;
 
     private int CallIn(LineRange body, string name) =>
-        Lines.FindIndex(body.From, body.To - body.From, line => Spaceless(line) == (Lua ? name + "()" : $"call{name}()"));
-
-    // The part whose banner has its title at a line; null when there is none.
-    private Section? TitleAt(int line) =>
-        Lines[line].StartsWith(TitleStart, StringComparison.Ordinal)
-        && Lines[line - 2] == Rule && Lines[line - 1] == "//*" && Lines[line + 1] == "//*" && Lines[line + 2] == Rule
-            ? Sections.OfTitle(Lines[line][TitleStart.Length..])
-            : null;
+        Lines.FindIndex(body.From, body.To - body.From, line => Content.Plain(line) == (Lua ? name + "()" : $"call{name}()"));
 
     private int PlaceOf(string kind)
     {
@@ -468,7 +500,7 @@ internal sealed partial class Script
         {
             // Before the first part after it. Where the custom script banner is there twice, the second ends the parts that
             // make things.
-            var next = parts.Skip(1).First(part => part.Section > section || part.Section == Section.CustomScript).At.From;
+            var next = parts.Where((part, i) => part.Section > section || (i > 0 && part.Section == Section.CustomScript)).First().At.From;
             Lines.InsertRange(next, [Rule, "//*", TitleStart + Sections.Title(section), "//*", Rule, "", .. written]);
         }
 
@@ -481,7 +513,7 @@ internal sealed partial class Script
         var parts = Parts();
         var custom = parts.LastOrDefault(part => part.Section == Section.CustomScript).At;
         var triggers = parts.FirstOrDefault(part => part.Section == Section.Triggers && part.At.From >= custom.To).At;
-        if (triggers.To == 0)
+        if (custom.To == 0 || triggers.To == 0)
         {
             return null;
         }
@@ -496,7 +528,7 @@ internal sealed partial class Script
 
     private (LineRange Custom, LineRange Triggers)? LuaTriggerPlaces()
     {
-        var main = Lines.IndexOf("function main()");
+        var main = StartOf("main");
         if (Function("InitGlobals") is not { } initGlobals || initGlobals.To > main)
         {
             return null;
@@ -515,9 +547,8 @@ internal sealed partial class Script
         // The triggers end with the last function that starts them, or, with none, where the functions after them start.
         var custom = After(initGlobals.From);
         var from = things.Count > 0 ? things[^1].At.To : custom;
-        var starts = Math.Max(
-            Lines.LastIndexOf("function InitCustomTriggers()", main), Lines.LastIndexOf("function RunInitializationTriggers()", main));
-        var end = starts >= from ? After(starts) : after;
+        var starts = Enumerable.Range(from, Math.Max(main - from, 0)).LastOrDefault(at => SectionAt(at) == Section.Triggers, -1);
+        var end = starts >= 0 ? After(starts) : after;
         return end < from ? null : (new LineRange(custom, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
     }
 
@@ -538,21 +569,17 @@ internal sealed partial class Script
         }
     }
 
-    private bool IsAfterTriggers(int line) =>
-        LuaFunction().Match(Lines[line]) is { Success: true } match && Sections.OfFunction(match.Groups[1].Value) is > Section.Triggers;
+    private bool IsAfterTriggers(int line) => SectionAt(line) is > Section.Triggers;
 
     // World Editor's functions that make things in a Lua map's script, each from its first line to the blank line after its
     // end.
-    // shortcut: a function of the map's own Lua named as one of World Editor's, at a line's start, is taken for World
-    // Editor's; tell them apart by the map's custom script code if a map ever does that.
     private List<(Section Section, LineRange At)> ThingFunctions()
     {
         var functions = new List<(Section Section, LineRange At)>();
-        var main = Lines.IndexOf("function main()");
+        var main = StartOf("main");
         for (var i = 0; i < main; i++)
         {
-            if (LuaFunction().Match(Lines[i]) is { Success: true } match
-                && Sections.OfFunction(match.Groups[1].Value) is { } section && Sections.MakesThings(section))
+            if (SectionAt(i) is { } section && Sections.MakesThings(section))
             {
                 var to = After(i);
                 functions.Add((section, new LineRange(i, to)));
@@ -595,7 +622,7 @@ internal sealed partial class Script
             return true;
         }
 
-        var main = Lines.IndexOf("function main()");
+        var main = StartOf("main");
         if (main < 0)
         {
             return false;

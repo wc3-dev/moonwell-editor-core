@@ -228,6 +228,27 @@ public sealed class TriggerSaveTests
         Assert.Equal(TriggerItemKind.Root, Assert.Single(map.Triggers.Tree.Items).Kind);
     }
 
+    // As when it was copied from another map's script.
+    [InstallFact]
+    public void A_banner_in_the_users_own_code_starts_no_part_of_the_script()
+    {
+        const string Rule = "//***************************************************************************";
+        using var map = EditedMap.Of(WarChasers);
+        var (script, header) = (map.Script, map.Triggers.Tree.HeaderCode);
+        var copied = string.Concat(new[] { "Regions", "Triggers", "Items" }.Select(title => $"{Rule}\n//*\n//*  {title}\n//*\n{Rule}\n\n"));
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, copied + "function Mine takes nothing returns nothing\nendfunction"));
+        Assert.Equal("", map.Save());
+        map.Regions(regions => regions[0].Left -= 32);
+        Assert.Equal("", map.Save());
+        Assert.Equal(1, Regex.Count(map.Script, "function Mine "));
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, header));
+        map.Regions(regions => regions[0].Left += 32);
+        Assert.Equal("", map.Save());
+        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+    }
+
     [InstallFact]
     public void A_script_a_failed_save_did_not_write_is_written_by_the_next_save()
     {

@@ -3,6 +3,8 @@ using MoonwellEditor.Files;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using War3Net.Build.Info;
+using War3Net.Build.Script;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -34,6 +36,10 @@ internal static class SmallMap
         _ => Doodads(doodads => doodads.Add(NewDestructable("LTlt", 0, "ratf"))),
     };
 
+    /// <summary>Its info, changed.</summary>
+    public static byte[] Info(Action<MapInfo> change) =>
+        With(MapInfo.FileName, reader => reader.ReadMapInfo(), (writer, info) => writer.Write(info), change);
+
     /// <summary>Its regions, changed.</summary>
     public static byte[] Regions(Action<List<Region>> change) => With(
         MapRegions.FileName, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions => change(regions.Regions));
@@ -45,6 +51,21 @@ internal static class SmallMap
     /// <summary>Its doodads and destructables, changed.</summary>
     public static byte[] Doodads(Action<List<DoodadData>> change) => With(
         MapDoodads.FileName, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads => change(doodads.Doodads));
+
+    /// <summary>The user's own code as the map has it: the map's own script, then the text of each script and trigger.</summary>
+    public static byte[] UserCode(string header, params string[] texts)
+    {
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write(new MapCustomTextTriggers(MapCustomTextTriggersFormatVersion.v1, MapCustomTextTriggersSubVersion.v4)
+        {
+            GlobalCustomScriptComment = "",
+            GlobalCustomScriptCode = new CustomTextTrigger { Code = header + "\0" },
+            CustomTextTriggers = [.. texts.Select(text => new CustomTextTrigger { Code = text + "\0" })],
+        });
+        writer.Flush();
+        return bytes.ToArray();
+    }
 
     /// <summary>A region round the middle of the map.</summary>
     public static Region NewRegion(string name) =>
@@ -101,15 +122,21 @@ internal static class SmallMap
     /// objects, as "id field value".
     /// </summary>
     public static ScriptChange Save(
-        string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null, params string[] fields)
+        string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null, params string[] fields) =>
+        Save(script, new() { [file] = before }, new() { [file] = after }, triggers, fields);
+
+    /// <summary>A script after a save that changes some of the map's files.</summary>
+    /// <inheritdoc cref="Save(string, string, byte[], byte[], TriggerCode?, string[])"/>
+    public static ScriptChange Save(
+        string script, Dictionary<string, byte[]> before, Dictionary<string, byte[]> after, TriggerCode? triggers = null, params string[] fields)
     {
         string? Field(string id, string field) =>
             fields.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2];
-        ScriptSources Files(byte[] bytes) =>
-            new(name => name == file ? bytes : Store.Read(name), Field, id => id == "LTlt");
+        ScriptSources Files(Dictionary<string, byte[]> files) =>
+            new(name => files.GetValueOrDefault(name) ?? Store.Read(name), Field, id => id == "LTlt");
 
         return PlacedScript.Write(
-            script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);
+            script, Files(before), Files(after), after.Keys.Where(name => after[name] != before[name]).ToHashSet(), triggers);
     }
 
     /// <summary>The code of triggers that name these placed things.</summary>

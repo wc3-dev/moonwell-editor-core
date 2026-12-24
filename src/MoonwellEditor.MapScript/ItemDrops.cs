@@ -1,4 +1,5 @@
 using War3Net.Build.Common;
+using War3Net.Build.Info;
 using War3Net.Build.Providers;
 using War3Net.Build.Widget;
 using War3Net.CodeAnalysis;
@@ -95,10 +96,18 @@ internal static class ItemDrops
     public static string Item(PlacedFiles files, int id) =>
         RandomItemProvider.IsRandomItem(id, out var itemClass, out var level) ? Random(files, itemClass, level) : JassLiteral.FourCC(id);
 
-    /// <summary>
-    /// The choice of a random item of a class and level; for any class, World Editor 3.0 and later use a function of its own.
-    /// </summary>
-    public static string Random(PlacedFiles files, ItemClass itemClass, int level) => itemClass == ItemClass.Any && files.Editor3
-        ? JassExpression.InvokeSpaced("ChooseRandomItem", JassLiteral.Int(level))
-        : JassExpression.InvokeSpaced("ChooseRandomItemEx", "ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant(), JassLiteral.Int(level));
+    /// <summary>The choice of a random item of a class and level; by the level alone on a map that does without the classes.</summary>
+    public static string Random(PlacedFiles files, ItemClass itemClass, int level)
+    {
+        if (!files.Info.MapFlags.HasFlag(MapFlags.UseItemClassificationSystem))
+        {
+            return JassExpression.InvokeSpaced("ChooseRandomItem", JassLiteral.Int(level));
+        }
+
+        var type = "ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant();
+        return files.ItemFilters
+            ? JassExpression.InvokeSpaced(
+                "ChooseRandomItemExWithFilter", type, JassLiteral.Int(level), "EQUIPMENT_TYPE_ANY", "ITEMTAG_TYPE_ANY")
+            : JassExpression.InvokeSpaced("ChooseRandomItemEx", type, JassLiteral.Int(level));
+    }
 }

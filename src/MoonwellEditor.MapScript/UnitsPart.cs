@@ -107,7 +107,7 @@ internal sealed partial class UnitsPart : PlacedPart
             : content;
     }
 
-    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_unit_.{4}_\d{4,}) = u$")]
+    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_unit_.{4}_\d{4,})\s*=\s*u$")]
     private static partial Regex Afterwards();
 
     // A building by the game's data with the map's changes.
@@ -325,11 +325,6 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             writer.WriteCall("SetResourceAmount", name, JassLiteral.Int(unit.GoldAmount));
         }
 
-        if (unit.TargetAcquisition != -1f)
-        {
-            writer.WriteCall("SetUnitAcquireRange", name, JassLiteral.Real(unit.TargetAcquisition == -2f ? 200f : unit.TargetAcquisition));
-        }
-
         // Units from old maps have a region without being waygates.
         if (unit.WaygateDestinationRegionId != -1 && abilities.Contains("Awrp")
             && files.Regions.SingleOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
@@ -346,6 +341,11 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         if (color != -1)
         {
             writer.WriteCall("SetUnitColor", name, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
+        }
+
+        if (unit.TargetAcquisition != -1f)
+        {
+            writer.WriteCall("SetUnitAcquireRange", name, JassLiteral.Real(unit.TargetAcquisition == -2f ? 200f : unit.TargetAcquisition));
         }
 
         foreach (var ability in unit.AbilityData)

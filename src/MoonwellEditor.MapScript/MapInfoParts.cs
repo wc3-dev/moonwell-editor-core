@@ -50,14 +50,13 @@ internal sealed class CameraBoundsPart : PlacedPart
 }
 
 /// <summary>
-/// <c>config</c>'s start locations: the place of each player's start location unit, which World Editor keeps the info file's
-/// place with, else that place.
+/// <c>config</c>'s start locations, by the info file: on a new map its places are not quite those of the start location units.
 /// </summary>
 internal sealed class StartLocationsPart : PlacedPart
 {
     public override string Title => Texts.Get("script.part.startLocations");
 
-    public override IReadOnlyList<string> Files => [MapUnits.FileName, MapInfo.FileName];
+    public override IReadOnlyList<string> Files => [MapInfo.FileName];
 
     protected override (string Function, IReadOnlyList<string> Natives)? Natives => ("config", ["DefineStartLocation"]);
 
@@ -65,12 +64,12 @@ internal sealed class StartLocationsPart : PlacedPart
     {
         Lines =
         [
-            .. files.Info.Players.Select((player, place) =>
-            {
-                var unit = files.Units.FirstOrDefault(each => each.OwnerId == player.Id && each.IsPlayerStartLocation());
-                var (x, y) = unit != null ? (unit.Position.X, unit.Position.Y) : (player.StartPosition.X, player.StartPosition.Y);
-                return CameraBoundsPart.LineOf(files, "DefineStartLocation", JassLiteral.Int(place), JassLiteral.Real(x), JassLiteral.Real(y));
-            }),
+            .. files.Info.Players.Select((player, place) => CameraBoundsPart.LineOf(
+                files,
+                "DefineStartLocation",
+                JassLiteral.Int(place),
+                JassLiteral.Real(player.StartPosition.X),
+                JassLiteral.Real(player.StartPosition.Y))),
         ],
     };
 }

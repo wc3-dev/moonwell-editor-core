@@ -47,7 +47,7 @@ internal static class Sections
             @"Create((Buildings|Units)ForPlayer\d+|Player(Buildings|Units)|Neutral((Hostile|Passive)(Buildings)?|Units)|AllUnits)")),
         [Section.Regions] = ("Regions", Names("CreateRegions")),
         [Section.Cameras] = ("Cameras", Names("CreateCameras")),
-        [Section.Triggers] = ("Triggers", null),
+        [Section.Triggers] = ("Triggers", Names("InitCustomTriggers|RunInitializationTriggers")),
         [Section.Upgrades] = ("Upgrades", Names(@"InitUpgrades(_Player\d+)?")),
         [Section.TechTree] = ("TechTree", Names(@"InitTechTree(_Player\d+)?")),
         [Section.Players] = ("Players", Names("InitCustomPlayerSlots|InitCustomTeams|InitAllyPriorities")),
