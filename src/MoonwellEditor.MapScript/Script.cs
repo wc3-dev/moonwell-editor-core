@@ -15,11 +15,13 @@ internal sealed partial class Script
 {
     private const string Rule = "//***************************************************************************";
     private const string TitleStart = "//*  ";
+    private const string GroupsComment = "// Random Groups";
 
     // A banner's five lines and the blank one after them.
     private const int BannerLines = 6;
 
-    // The variables World Editor makes, by how their names start, in the order it declares them.
+    // The variables World Editor makes, by how their names start, in the order it declares them. In JASS those of the random
+    // groups, the last, are under a comment of their own.
     private static readonly string[] VariableKinds =
         ["gg_rct_", "gg_cam_", "gg_snd_", "gg_trg_", "gg_unit_", "gg_item_", "gg_dest_", "gg_rg_"];
 
@@ -29,8 +31,8 @@ internal sealed partial class Script
 
     private static readonly string[] CallOrder =
     [
-        "InitSounds", "CreateRegions", "CreateCameras", "InitUpgrades", "InitTechTree", "CreateAllDestructables",
-        "CreateAllItems", "InitRandomGroups", "CreateAllUnits", Always, "InitGlobals", "InitCustomTriggers",
+        "InitSounds", "CreateRegions", "CreateCameras", "InitUpgrades", "InitTechTree", "InitRandomGroups",
+        "CreateAllDestructables", "CreateAllItems", "CreateAllUnits", Always, "InitGlobals", "InitCustomTriggers",
         "RunInitializationTriggers",
     ];
 
@@ -90,9 +92,10 @@ internal sealed partial class Script
 
     /// <summary>
     /// World Editor's parts, in the script's order. In JASS a part goes from its banner to the next one, starting with the
-    /// first custom script banner: an older World Editor wrote that one twice, the code under the second, with the parts
-    /// that make things between them. In Lua it goes from its first function to the end of its last, and only the parts that
-    /// make things are found.
+    /// first custom script banner; before 1.31 World Editor wrote none for a map without own code. That banner is there twice
+    /// when the map has a script of its own: the first has the custom script items, and the second that script, with the parts
+    /// that make things between them. In Lua a part goes from its first function to the end of its last, and only the parts
+    /// that make things are found.
     /// </summary>
     public IReadOnlyList<(Section Section, LineRange At)> Parts()
     {
@@ -140,12 +143,12 @@ internal sealed partial class Script
         Lua ? PutFunctions(section, written) : PutSection(section, written);
 
     /// <summary>
-    /// The lines a save of the triggers writes again: the map's own code, and the triggers. Null when the script is not laid
-    /// out as World Editor's. In Lua the custom script items come right after <c>InitGlobals</c>, and the custom script code
-    /// only after the functions that make things, so there the second range starts with that code. On a Lua map with no such
-    /// functions the two are one after the other: the first range is then empty, and the second has both.
+    /// The lines a save of the triggers writes again. The custom script items come right after <c>InitGlobals</c>, and the
+    /// map's own script after the functions that make things, with the triggers right behind it: those two are one range. Null
+    /// when the script is not laid out as World Editor's. On a Lua map with no functions that make things nothing tells the
+    /// ranges apart: the first is then empty, and the second has both.
     /// </summary>
-    public (LineRange Custom, LineRange Triggers)? TriggerPlaces() => Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
+    public (LineRange Items, LineRange Triggers)? TriggerPlaces() => Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
 
     /// <summary>
     /// A function of World Editor's without parameters, from its first line to its end; null when the script has none of the
@@ -244,7 +247,7 @@ internal sealed partial class Script
     public bool PutTriggers(TriggerCode code)
     {
         // From the last place to the first, so that one found stays right.
-        if (!HasGlobals || TriggerPlaces() is not var (custom, triggers)
+        if (!HasGlobals || TriggerPlaces() is not var (items, triggers)
             || !PutCall("InitGlobals", code.Variables.Count > 0 || MainCalls("InitGlobals"))
             || !PutCall("InitCustomTriggers", code.Starts)
             || !PutCall("RunInitializationTriggers", code.RunsAtStart))
@@ -254,14 +257,14 @@ internal sealed partial class Script
 
         if (Lua)
         {
-            // The map's own script comes after the functions that make things, with the triggers right behind it.
             Replace(triggers, [.. code.Header, .. code.Functions.Count > 0 || code.Header.Count == 0 ? code.Functions : [""]]);
-            Replace(custom, code.Scripts);
+            Replace(items, [.. code.Scripts.SelectMany(item => item.Lines)]);
         }
         else
         {
-            Replace(triggers, ["", .. code.Functions]);
-            Replace(custom, code.Header.Count > 0 || code.Scripts.Count > 0 ? [.. code.Header, .. code.Scripts] : [""]);
+            var header = code.Header.Count > 0 ? [.. Banner(Section.CustomScript), .. code.Header] : Array.Empty<string>();
+            Replace(triggers, [.. header, .. Banner(Section.Triggers), "", .. code.Functions]);
+            Replace(items, [.. code.Scripts.SelectMany(item => (IEnumerable<string>)[Rule, TitleStart + item.Name, .. item.Lines]), ""]);
         }
 
         if (Function("InitGlobals") is { } initGlobals)
@@ -308,7 +311,7 @@ internal sealed partial class Script
             Lines.RemoveAt(at);
         }
 
-        InsertVariables(old.Count > 0 ? old[0] : PlaceOf(kind), written);
+        InsertVariables(kind, old.Count > 0 ? old[0] : PlaceOf(kind), written);
         return true;
     }
 
@@ -321,14 +324,15 @@ internal sealed partial class Script
             Lines.RemoveAt(at);
         }
 
-        if (!Lua && !Lines.Take(GlobalsEnd).Any(line => KindOf(line) >= 0))
+        var comment = CommentOf(Array.IndexOf(VariableKinds, kind));
+        if (!Lua && !HasUnder(comment))
         {
             // Without variables the comment above them goes, and the blank line above that.
-            var comment = Lines.FindIndex(0, GlobalsEnd, line => line.Trim() == "// Generated");
-            if (comment >= 0)
+            var at = Lines.FindIndex(0, GlobalsEnd, line => line.Trim() == comment);
+            if (at >= 0)
             {
-                var blank = comment > 0 && Lines[comment - 1].Length == 0 ? 1 : 0;
-                Lines.RemoveRange(comment - blank, blank + 1);
+                var blank = Lines[at - 1].Length == 0 ? 1 : 0;
+                Lines.RemoveRange(at - blank, blank + 1);
             }
         }
     }
@@ -346,7 +350,7 @@ internal sealed partial class Script
 
         var others = kinds.SelectMany(Variables).Order().ToList();
         var previous = others.FindLastIndex(at => before.Contains(NameIn(Lines[at])));
-        InsertVariables(previous >= 0 ? others[previous] + 1 : others.Count > 0 ? others[0] : PlaceOf(kinds[0]), [declaration]);
+        InsertVariables(kinds[0], previous >= 0 ? others[previous] + 1 : others.Count > 0 ? others[0] : PlaceOf(kinds[0]), [declaration]);
         return true;
     }
 
@@ -461,22 +465,35 @@ internal sealed partial class Script
     private int CallIn(LineRange body, string name) =>
         Lines.FindIndex(body.From, body.To - body.From, line => Content.Plain(line) == (Lua ? name + "()" : $"call{name}()"));
 
+    // The comment that JASS has above the variables of a kind.
+    private static string CommentOf(int kind) => kind == VariableKinds.Length - 1 ? GroupsComment : "// Generated";
+
+    private bool HasUnder(string comment) =>
+        Lines.Take(GlobalsEnd).Any(line => KindOf(line) is >= 0 and var kind && CommentOf(kind) == comment);
+
     private int PlaceOf(string kind)
     {
         var rank = Array.IndexOf(VariableKinds, kind);
         var generated = Enumerable.Range(0, GlobalsEnd).Where(at => KindOf(Lines[at]) >= 0).ToList();
         var later = generated.FindIndex(at => KindOf(Lines[at]) > rank);
-        return later >= 0 ? generated[later] : generated.Count > 0 ? generated[^1] + 1 : GlobalsEnd;
+        if (later < 0)
+        {
+            return generated.Count > 0 ? generated[^1] + 1 : GlobalsEnd;
+        }
+
+        // The random groups have a comment above them, and a blank line above that.
+        var place = generated[later];
+        return !Lua && Lines[place - 1].Trim() == GroupsComment ? Lines.FindLastIndex(place - 2, line => line.Length > 0) + 1 : place;
     }
 
-    private void InsertVariables(int place, IReadOnlyList<string> written)
+    private void InsertVariables(string kind, int place, IReadOnlyList<string> written)
     {
-        var globals = Lines.Take(GlobalsEnd).ToList();
+        var comment = CommentOf(Array.IndexOf(VariableKinds, kind));
+        var commented = Lua || HasUnder(comment) || Lines.Take(GlobalsEnd).Any(line => line.Trim() == comment);
         Lines.InsertRange(place, written);
-        if (!Lua && !globals.Exists(line => KindOf(line) >= 0 || line.Trim() == "// Generated"))
+        if (!commented)
         {
-            var user = globals.Exists(line => line.Trim() == "// User-defined");
-            Lines.InsertRange(place, user ? ["", "    // Generated"] : ["    // Generated"]);
+            Lines.InsertRange(place, Lines[place - 1] == "globals" ? ["    " + comment] : ["", "    " + comment]);
         }
     }
 
@@ -511,35 +528,36 @@ internal sealed partial class Script
 
         if (written.Count > 0)
         {
-            // Before the first part after it. Where the custom script banner is there twice, the second ends the parts that
-            // make things.
+            // Before the first part after it. The map's own script ends the parts that make things.
             var next = parts.Where((part, i) => part.Section > section || (i > 0 && part.Section == Section.CustomScript)).First().At.From;
-            Lines.InsertRange(next, [Rule, "//*", TitleStart + Sections.Title(section), "//*", Rule, "", .. written]);
+            Lines.InsertRange(next, [.. Banner(section), "", .. written]);
         }
 
         return true;
     }
 
-    private (LineRange Custom, LineRange Triggers)? JassTriggerPlaces()
+    private static IReadOnlyList<string> Banner(Section section) => [Rule, "//*", TitleStart + Sections.Title(section), "//*", Rule];
+
+    private (LineRange Items, LineRange Triggers)? JassTriggerPlaces()
     {
-        // An older World Editor wrote the custom script banner twice, the code under the second.
-        var parts = Parts();
-        var custom = parts.LastOrDefault(part => part.Section == Section.CustomScript).At;
-        var triggers = parts.FirstOrDefault(part => part.Section == Section.Triggers && part.At.From >= custom.To).At;
-        if (custom.To == 0 || triggers.To == 0)
+        var parts = Parts().ToList();
+        var items = parts.FindIndex(part => part.Section == Section.CustomScript);
+        var own = parts.FindLastIndex(part => part.Section == Section.CustomScript);
+        var triggers = parts.FindIndex(own + 1, part => part.Section == Section.Triggers);
+        if (items < 0 || triggers < 0)
         {
             return null;
         }
 
         // A trigger's own text may have a banner like World Editor's: the triggers end only after the function that starts them.
-        var start = Lines.IndexOf("function InitCustomTriggers takes nothing returns nothing", triggers.From);
-        var end = parts.Select(part => part.At.From).FirstOrDefault(from => from > Math.Max(start, triggers.From));
+        var start = Lines.IndexOf("function InitCustomTriggers takes nothing returns nothing", parts[triggers].At.From);
+        var end = parts.Select(part => part.At.From).FirstOrDefault(from => from > Math.Max(start, parts[triggers].At.From));
         return end == 0
             ? null
-            : (new LineRange(custom.From + BannerLines - 1, custom.To), new LineRange(triggers.From + BannerLines - 1, end));
+            : (parts[items].At with { From = parts[items].At.From + BannerLines - 1 }, new LineRange(parts[own > items ? own : triggers].At.From, end));
     }
 
-    private (LineRange Custom, LineRange Triggers)? LuaTriggerPlaces()
+    private (LineRange Items, LineRange Triggers)? LuaTriggerPlaces()
     {
         var main = StartOf("main");
         if (Function("InitGlobals") is not { } initGlobals || initGlobals.To > main)
@@ -558,11 +576,11 @@ internal sealed partial class Script
         }
 
         // The triggers end with the last function that starts them, or, with none, where the functions after them start.
-        var custom = After(initGlobals.From);
-        var from = things.Count > 0 ? things[^1].At.To : custom;
+        var items = After(initGlobals.From);
+        var from = things.Count > 0 ? things[^1].At.To : items;
         var starts = Enumerable.Range(from, Math.Max(main - from, 0)).LastOrDefault(at => SectionAt(at) == Section.Triggers, -1);
         var end = starts >= 0 ? After(starts) : after;
-        return end < from ? null : (new LineRange(custom, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
+        return end < from ? null : (new LineRange(items, things.Count > 0 ? things[0].At.From : from), new LineRange(from, end));
     }
 
     // The first of the functions World Editor has right before main, for upgrades, techs and players; main when it has none.

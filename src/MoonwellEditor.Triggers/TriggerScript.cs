@@ -54,7 +54,8 @@ internal sealed partial class TriggerScript
             throw new InvalidDataException(Texts.Get("trigger.vJass"));
         }
 
-        var own = items.Where(item => item.Type == TriggerItemType.Script).Select(item => state.CodeOf(item.Id));
+        // A script that was emptied can have its end alone in the file, and is then written as an empty line.
+        var own = items.Where(item => item.Type == TriggerItemType.Script && state.Code.GetValueOrDefault(item.Id, "").Length > 0);
         var on = script._triggers.FindAll(trigger => trigger is { IsEnabled: true, IsComment: false });
         var atStart = on.FindAll(RunsAtStart);
         return new TriggerCode(
@@ -66,8 +67,8 @@ internal sealed partial class TriggerScript
                     .Select(name => script.Global("trigger", name, "null")),
             ],
             script.InitGlobals(),
-            script._lua ? ScriptText.Trimmed(header) : header.Length == 0 ? [] : ScriptText.Lines(header),
-            [.. own.SelectMany(ScriptText.Lines)],
+            header.Length == 0 ? [] : ScriptText.Lines(header),
+            [.. own.Select(item => new ScriptItem(item.Name, ScriptText.Lines(state.CodeOf(item.Id))))],
             [
                 .. on.SelectMany(script.Trigger),
                 .. script.Starter("InitCustomTriggers", on.Select(trigger =>

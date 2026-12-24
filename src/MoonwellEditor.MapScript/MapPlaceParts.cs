@@ -57,11 +57,6 @@ internal sealed class RegionsPart : PlacedPart
             writer.WriteCall("EnableWeatherEffect", "we", JassKeyword.True);
         }
 
-        if (region.CameraBlocker != 0)
-        {
-            writer.WriteCall("AddCameraBlocker", name);
-        }
-
         if (!string.IsNullOrEmpty(region.AmbientSound))
         {
             writer.WriteCall(
@@ -72,6 +67,11 @@ internal sealed class RegionsPart : PlacedPart
                 JassLiteral.Real(files.GroundAt(region.CenterX, region.CenterY)));
             writer.WriteCall(
                 "RegisterStackedSound", region.AmbientSound, JassKeyword.True, JassLiteral.Real(region.Width), JassLiteral.Real(region.Height));
+        }
+
+        if (region.CameraBlocker != 0)
+        {
+            writer.WriteCall("AddCameraBlocker", name);
         }
     }
 }

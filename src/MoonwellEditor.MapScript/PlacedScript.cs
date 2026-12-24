@@ -207,7 +207,7 @@ public static partial class PlacedScript
         var globals = script.GlobalsEnd;
 
         // A save of the triggers writes them again, so what the ones in the script use counts for nothing.
-        var again = triggers != null && script.TriggerPlaces() is var (custom, code) ? new[] { custom, code } : [];
+        var again = triggers != null && script.TriggerPlaces() is var (items, code) ? new[] { items, code } : [];
         for (var i = 0; i < script.Lines.Count; i++)
         {
             var declares = i < globals || Script.IsFunction(script.Lines[i]);
@@ -256,14 +256,21 @@ public static partial class PlacedScript
         }
 
         var (set, declared) = (script.SetThings(), script.DeclaredThings());
+        var named = all.Union(triggers.Named).ToHashSet(StringComparer.Ordinal);
         foreach (var name in all.Order(StringComparer.Ordinal))
         {
             var made = (set.Contains(name) || SetWhereMade(script, name, files))
-                && (declared.Contains(name) || Declare(script, name, files, all));
+                && (declared.Contains(name) || Declare(script, name, files, named));
             if (!made && triggers.Placed.Contains(name))
             {
                 return Texts.Get("script.notMade", ("name", name));
             }
+        }
+
+        // World Editor declares what only something switched off names, too, and sets it nowhere.
+        foreach (var name in named.Except(all).Except(declared).Order(StringComparer.Ordinal))
+        {
+            Declare(script, name, files, named);
         }
 
         if (!script.PutTriggers(triggers))
@@ -279,14 +286,17 @@ public static partial class PlacedScript
         return null;
     }
 
-    // Puts a unit's or an item's variable among the globals, in the order of the file, where units and items are mixed.
-    private static bool Declare(Script script, string name, PlacedFiles files, IReadOnlySet<string> all)
+    // Puts a placed thing's variable among the globals, in the order of its file, where units and items are mixed. False for
+    // one that is not on the map.
+    private static bool Declare(Script script, string name, PlacedFiles files, IReadOnlySet<string> named)
     {
-        var before = files.Units.Select(UnitsPart.NameOf).TakeWhile(each => each != name).Where(all.Contains);
-        return UnitsPart.KindOf(name) is { } kind && script.AddVariable(
-            [UnitsPart.UnitKind, UnitsPart.ItemKind],
-            ScriptLines.Variables(files, kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
-            before.ToHashSet(StringComparer.Ordinal));
+        var kind = UnitsPart.KindOf(name);
+        var things = (kind == null ? (files.Doodads?.Doodads ?? []).Select(ScriptMade.NameOf) : files.Units.Select(UnitsPart.NameOf)).ToList();
+        var place = things.IndexOf(name);
+        return place >= 0 && script.AddVariable(
+            kind == null ? [DestructablesPart.DestructableKind] : [UnitsPart.UnitKind, UnitsPart.ItemKind],
+            ScriptLines.Variables(files, kind == null ? "destructable" : kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
+            things.Take(place).Where(named.Contains).ToHashSet(StringComparer.Ordinal));
     }
 
     // Finds the line that makes a placed unit or item, by its type and place, and sets the thing's variable there.

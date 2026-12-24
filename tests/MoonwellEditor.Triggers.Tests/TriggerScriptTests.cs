@@ -89,31 +89,77 @@ public sealed partial class TriggerScriptTests
         Assert.True(written > 400);
     }
 
+    // As World Editor writes them (3.0.1, 2026-12-24).
     [InstallFact]
-    public void A_custom_script_goes_with_the_maps_own_and_has_no_trigger_function()
+    public void Custom_scripts_come_first_under_their_names_and_the_maps_own_script_right_before_the_triggers()
     {
         var trial = new Trial(InstallMaps.WarChasers);
-        var script = trial.Add(TriggerItemKind.Script);
-        trial.Edit(edits => edits.SetCode(script, "function Hello takes nothing returns nothing\nendfunction\n\n"));
-        trial.Edit(edits => edits.SetHeader("", "function Top takes nothing returns nothing\nendfunction"));
+        foreach (var (name, code) in new[] { ("Hello", "function Hello takes nothing returns nothing\nendfunction\n\n"), ("Nothing", ""), ("Short", "// short") })
+        {
+            var script = trial.Add(TriggerItemKind.Script);
+            trial.Edit(edits => edits.Rename(script, name));
+            trial.Edit(edits => edits.SetCode(script, code));
+        }
+
+        var off = trial.Add(TriggerItemKind.Script);
+        trial.Edit(edits => edits.SetCode(off, "// off"));
+        trial.Edit(edits => edits.SetOptions(off, new TriggerOptions(Enabled: false)));
+        trial.Edit(edits => edits.SetHeader("", "function Top takes nothing returns nothing\nendfunction\n"));
 
         var written = Written(trial);
 
         Assert.Contains(
             """
+            endfunction
+
+            //***************************************************************************
+            //*
+            //*  Custom Script Code
+            //*
+            //***************************************************************************
+            //***************************************************************************
+            //*  Hello
+            function Hello takes nothing returns nothing
+            endfunction
+
+
+            //***************************************************************************
+            //*  Short
+            // short
+
+            //***************************************************************************
+            //*
+            //*  Unit Item Tables
+            //*
+            """.ReplaceLineEndings("\n"),
+            written);
+        Assert.Contains(
+            """
+            endfunction
+
+            //***************************************************************************
+            //*
             //*  Custom Script Code
             //*
             //***************************************************************************
             function Top takes nothing returns nothing
             endfunction
-            function Hello takes nothing returns nothing
-            endfunction
 
+            //***************************************************************************
+            //*
+            //*  Triggers
+            //*
+            //***************************************************************************
 
-            //***
+            //===========================================================================
             """.ReplaceLineEndings("\n"),
             written);
         Assert.DoesNotContain("_Untitled_Script", written);
+        Assert.DoesNotContain("// off", written);
+
+        trial.Edit(edits => edits.SetHeader("", ""));
+
+        Assert.Single(Regex.Matches(Written(trial), @"(?m)^//\*  Custom Script Code$"));
     }
 
     [InstallFact]
