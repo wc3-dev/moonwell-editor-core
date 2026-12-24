@@ -152,6 +152,22 @@ public sealed class PlacedScriptTests
         Assert.Contains("\r\nSetUnitColor(u, ConvertPlayerColor(3))\r\nSetUnitAcquireRange(u, 500.0)\r\nend\r\n", script);
     }
 
+    // As in one of a hundred that World Editor wrote before 1.31.
+    [Theory]
+    [InlineData("0.001", true)]
+    [InlineData("0.002", false)]
+    public void An_angle_can_have_another_last_digit_in_the_script(string angle, bool same)
+    {
+        var script = PlaceFirst(MapUnits.FileName).Replace("0.0, 0.0, 0.000,", $"0.0, 0.0, {angle},", StringComparison.Ordinal);
+        Assert.Contains($"FourCC(\"hpea\"), 0.0, 0.0, {angle},", script);
+        var moved = SmallMap.Units(units => units.Add(SmallMap.NewUnit("hpea", 0, x: 64)));
+
+        var change = SmallMap.Save(script, MapUnits.FileName, SmallMap.First(MapUnits.FileName), moved);
+
+        Assert.Equal(same ? 0 : 1, change.Notes.Count);
+        Assert.Equal(same, change.Text?.Contains("FourCC(\"hpea\"), 64.0, 0.0, 0.000,", StringComparison.Ordinal) ?? false);
+    }
+
     [Fact]
     public void A_region_that_blocks_the_camera_does_so_in_the_script()
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using War3Net.CodeAnalysis;
 
@@ -72,7 +73,7 @@ internal sealed partial class Content
         for (var i = 0; i < Math.Max(left.Count, right.Count); i++)
         {
             var (a, b) = (i < left.Count ? left[i] : "<none>", i < right.Count ? right[i] : "<none>");
-            if (a != b)
+            if (a != b && !SameButForAngles(a, b))
             {
                 return $"{piece} line {i}: [{a}] [{b}]";
             }
@@ -82,6 +83,16 @@ internal sealed partial class Content
     }
 
     private static List<string> Normal(IReadOnlyList<string> lines) => [.. lines.Select(Plain).Where(line => line.Length > 0)];
+
+    // World Editor before 1.31 has another last digit in one angle of a hundred.
+    private static bool SameButForAngles(string one, string other) =>
+        Angle().Replace(one, "#") == Angle().Replace(other, "#")
+        && Angle().Matches(one).Zip(Angle().Matches(other)).All(pair => Math.Abs(Number(pair.First) - Number(pair.Second)) <= 0.001m);
+
+    private static decimal Number(Match match) => decimal.Parse(match.ValueSpan, CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"-?\d+\.\d{3}(?!\d)")]
+    private static partial Regex Angle();
 
     [GeneratedRegex(@"(?<string>""(?:[^""\\]|\\.)*"")|\s+")]
     private static partial Regex Space();
