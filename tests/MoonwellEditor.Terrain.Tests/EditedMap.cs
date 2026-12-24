@@ -6,14 +6,12 @@ namespace MoonwellEditor.Terrain.Tests;
 /// <summary>A copy of a map of the install, which a test edits and saves.</summary>
 internal sealed class EditedMap : IDisposable
 {
-    private readonly TempMap _folder = TempMap.Of(null);
-    private readonly string _path;
+    private readonly TempMap _copy;
 
     public EditedMap(string map)
     {
-        _path = Path.Combine(_folder.Folder, Path.GetFileName(map));
-        File.Copy(InstallMaps.PathOf(map), _path);
-        Map = MadeMap.Open(MapStore.Open(_path), TestGame.Install, TestGame.Files);
+        _copy = TempMap.OfInstall(map);
+        Map = MadeMap.Open(MapStore.Open(_copy.Map), TestGame.Install, TestGame.Files);
     }
 
     public OpenMap Map { get; }
@@ -103,9 +101,9 @@ internal sealed class EditedMap : IDisposable
     /// <summary>What a file of the map holds on disk.</summary>
     public T Saved<T>(string name, Func<BinaryReader, T> read)
     {
-        using var reader = new BinaryReader(new MemoryStream(MapStore.Open(_path).Read(name)!));
+        using var reader = new BinaryReader(new MemoryStream(MapStore.Open(_copy.Map).Read(name)!));
         return read(reader);
     }
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose() => _copy.Dispose();
 }

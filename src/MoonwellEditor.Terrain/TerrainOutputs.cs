@@ -1,4 +1,5 @@
 using System.Text;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Session;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -20,8 +21,21 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     // The files an edit, an undo or a redo changed since the last save, with their bytes once those were asked for.
     private readonly Dictionary<string, byte[]?> _changed = [];
 
-    /// <summary>A file's bytes as the map has them on disk, as far as is known; null for none.</summary>
-    public byte[]? OnDisk(string name) => _disk.GetValueOrDefault(name);
+    /// <summary>
+    /// Whether a file on disk is still the one known. Which destructables the script makes is no matter: a save marks them anew
+    /// in their file for the triggers that name them.
+    /// </summary>
+    /// <param name="name">Its name.</param>
+    /// <param name="disk">Its bytes on disk; null for none.</param>
+    public bool Knows(string name, byte[]? disk)
+    {
+        var known = _disk[name];
+        return Same(known, disk)
+            || (name == MapDoodads.FileName && known != null && disk != null && Same(WithoutMarks(known), WithoutMarks(disk)));
+    }
+
+    /// <summary>A file as the terrain is now, when it was changed since the last save; else null.</summary>
+    public byte[]? Edited(string name) => _changed.ContainsKey(name) ? Now(name) : null;
 
     /// <summary>Notes the files a step changed, by an edit, an undo or a redo.</summary>
     public void Changed(TerrainStep step)
@@ -71,7 +85,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
 
     // In the order a save writes them. A file is never deleted, so one that would be none stays.
     private IEnumerable<string> Differing() => TerrainFiles.Names.Where(name =>
-        _changed.ContainsKey(name) && Now(name) is { } now && !(_disk[name] is { } disk && disk.AsSpan().SequenceEqual(now)));
+        _changed.ContainsKey(name) && Now(name) is { } now && !Same(_disk[name], now));
 
     private byte[]? Now(string name) => _changed[name] ??= Bytes(name);
 
@@ -134,6 +148,26 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             })),
             .. cells,
         ];
+
+    private static bool Same(byte[]? one, byte[]? other) =>
+        one == null || other == null ? one == other : one.AsSpan().SequenceEqual(other);
+
+    // The file of the doodads with each marked as the script's; null when it cannot be read.
+    private static byte[]? WithoutMarks(byte[] file)
+    {
+        try
+        {
+            using var reader = new BinaryReader(new MemoryStream(file));
+            var placed = reader.ReadMapDoodads();
+            placed.Doodads.ForEach(each => ScriptMade.Set(each, made: true));
+            return Bytes(writer => writer.Write(placed));
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw.
+            return null;
+        }
+    }
 
     private static byte[] Bytes(Action<BinaryWriter> write)
     {

@@ -9,10 +9,6 @@ namespace MoonwellEditor.Terrain;
 /// <summary>The properties of placed things: all that World Editor's dialogs for them set.</summary>
 internal static class Properties
 {
-    // The game makes a destructable from its file unless its state has neither of these flags: then the script makes it, as World
-    // Editor has it for each that drops items or that a trigger names (every one in the install's maps).
-    private const DoodadState TheGames = DoodadState.Normal | DoodadState.NonSolidVisible;
-
     /// <summary>The properties of a thing.</summary>
     public static ThingProperties Of(TerrainState state, int number, WidgetData thing)
     {
@@ -117,16 +113,14 @@ internal static class Properties
     }
 
     /// <summary>
-    /// Marks a destructable as the script's to make when it drops items, and as the game's when it does not. A trigger that names
-    /// one makes it the script's too, but that is not known here.
+    /// Marks a destructable as the script's to make when it drops items, and as the game's when it does not. Which ones the
+    /// triggers name is seen to by the save, in a map whose script the editor writes.
     /// </summary>
     public static void Mark(WidgetData thing)
     {
         if (thing is DoodadData doodad)
         {
-            doodad.State = Drops(thing) ? doodad.State & ~TheGames
-                : (doodad.State & TheGames) == 0 ? doodad.State | DoodadState.Normal
-                : doodad.State;
+            ScriptMade.Set(doodad, Drops(thing));
         }
     }
 

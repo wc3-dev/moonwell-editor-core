@@ -1,4 +1,6 @@
+using System.Numerics;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -322,5 +324,29 @@ public sealed class ThingEditsTests
         Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(made.Folder, MapDoodads.FileName)));
         Assert.Empty(made.Terrain.State.Things.All.Values.OfType<DoodadData>());
         Assert.False(File.Exists(Path.Combine(made.Folder, "war3map.w3r")));
+    }
+
+    [InstallFact]
+    public void The_first_edit_is_refused_when_the_doodads_changed_on_disk_but_not_when_a_save_marked_some_for_the_script()
+    {
+        Assert.Null(AfterChange(placed => ScriptMade.Set(placed, made: true)));
+        Assert.Equal(MapError.ChangedOnDisk, AfterChange(placed => placed.Position += Vector3.UnitX));
+
+        static Enum? AfterChange(Action<DoodadData> change)
+        {
+            using var map = new EditedMap(InstallMaps.LostTemple);
+            var count = map.State.Things.All.Count;
+            var placed = map.Saved(MapDoodads.FileName, reader => reader.ReadMapDoodads());
+            change(placed.Doodads[0]);
+            using var file = new MemoryStream();
+            using (var writer = new BinaryWriter(file))
+            {
+                writer.Write(placed);
+            }
+
+            map.Map.Store.Write([(MapDoodads.FileName, file.ToArray())]);
+            Assert.Equal(count, map.State.Things.All.Count);
+            return (Record.Exception(() => map.Place(ThingKind.Unit, "hfoo", 0, 0)) as RefusedException)?.Code;
+        }
     }
 }

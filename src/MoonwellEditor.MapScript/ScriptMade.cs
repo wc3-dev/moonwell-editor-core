@@ -15,6 +15,15 @@ public static class ScriptMade
     /// <summary>Whether a destructable is marked as the script's to make.</summary>
     public static bool Is(DoodadData destructable) => (destructable.State & Standing) == 0;
 
+    /// <summary>Marks a destructable as the script's to make, or as the game's.</summary>
+    public static void Set(DoodadData destructable, bool made)
+    {
+        if (made != Is(destructable))
+        {
+            destructable.State = made ? destructable.State & ~Standing : destructable.State | DoodadState.Normal;
+        }
+    }
+
     /// <summary>
     /// Marks each destructable that drops items or that a trigger names, and takes the mark from any other. Only one that was
     /// marked in the file before, for neither reason, keeps it.
@@ -46,7 +55,7 @@ public static class ScriptMade
             var made = ItemDrops.Any(each) || named.Contains(name);
             if (made != Is(each) && (made || !ForItself(name)) && isDestructable(each.TypeId.ToRawcode()))
             {
-                each.State = made ? each.State & ~Standing : each.State | DoodadState.Normal;
+                Set(each, made);
                 changed = true;
             }
         }

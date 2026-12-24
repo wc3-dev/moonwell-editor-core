@@ -45,6 +45,29 @@ public sealed class MarkEditsTests
     }
 
     [InstallFact]
+    public void Another_part_of_the_map_sees_the_regions_as_they_are_before_a_save()
+    {
+        using var map = new EditedMap(InstallMaps.WarChasers);
+        string[] Names()
+        {
+            using var reader = new BinaryReader(new MemoryStream(map.Map.Now("war3map.w3r")!));
+            return [.. reader.ReadMapRegions().Regions.Select(region => region.Name)];
+        }
+
+        var before = Names();
+        map.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: "Drawn Here")));
+        Assert.Equal([.. before, "Drawn Here"], Names());
+        Assert.Null(map.Terrain.Now("war3map.w3c"));
+
+        map.Map.Undo();
+        Assert.Equal(before, Names());
+        map.Map.Redo();
+        map.Map.Save();
+        Assert.Null(map.Terrain.Now("war3map.w3r"));
+        Assert.Equal([.. before, "Drawn Here"], Names());
+    }
+
+    [InstallFact]
     public void A_region_has_a_colour_a_weather_and_a_sound()
     {
         using var map = new EditedMap(InstallMaps.WarChasers);

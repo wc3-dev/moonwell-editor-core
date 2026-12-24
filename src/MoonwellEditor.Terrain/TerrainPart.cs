@@ -73,6 +73,9 @@ public sealed class TerrainPart : IMapPart
         }
     }
 
+    /// <inheritdoc/>
+    public byte[]? Now(string name) => _held ? _outputs.Value.Edited(name) : null;
+
     /// <summary>Makes an edit (see <see cref="TerrainEdit"/>).</summary>
     /// <param name="make">Makes it.</param>
     /// <param name="joins">What it has in common with the edits it goes on with (see <see cref="OpenMap.Do"/>).</param>
@@ -182,7 +185,7 @@ public sealed class TerrainPart : IMapPart
 
         foreach (var name in TerrainFiles.Names.Where(name => !_files.Value.Unreadable.ContainsKey(name)))
         {
-            if (!(_map.Read(name) ?? []).AsSpan().SequenceEqual(_outputs.Value.OnDisk(name)))
+            if (!_outputs.Value.Knows(name, _map.Read(name)))
             {
                 throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("terrain.changedOnDisk", ("name", name)));
             }
