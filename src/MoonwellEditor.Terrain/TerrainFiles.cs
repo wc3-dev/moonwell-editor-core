@@ -47,11 +47,8 @@ internal sealed record TerrainFiles(
         MapDoodads.FileName, MapUnits.FileName, MapRegions.FileName, MapCameras.FileName,
     ];
 
-    /// <summary>
-    /// Whether what is placed has a skin in the map's files, as it has since 1.32: the game goes by the version the map's info
-    /// names. A list that holds nothing does not say so itself.
-    /// </summary>
-    public bool Skins => HaveSkins(Info);
+    /// <summary>Whether what is placed has a skin in the map's files, as it has since 1.32.</summary>
+    public bool Skins => HaveSkins(Doodads, Units, Info);
 
     /// <summary>What is wrong with the files, for the user.</summary>
     public IReadOnlyList<string> Problems => [.. Unreadable.Values];
@@ -70,14 +67,15 @@ internal sealed record TerrainFiles(
         var info = Parse(MapInfo.FileName, reader => reader.ReadMapInfo());
         var doodads = Parse(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         var units = Parse(MapUnits.FileName, reader => reader.ReadMapUnits());
+        var skins = HaveSkins(doodads, units, info);
         if (doodads is { Doodads.Count: 0 })
         {
-            doodads.UseNewFormat = HaveSkins(info);
+            doodads.UseNewFormat = HasSkins(doodads.FormatVersion, skins);
         }
 
         if (units is { Units.Count: 0 })
         {
-            units.UseNewFormat = HaveSkins(info);
+            units.UseNewFormat = HasSkins(units.FormatVersion, skins);
         }
 
         return new TerrainFiles(
@@ -115,5 +113,14 @@ internal sealed record TerrainFiles(
         }
     }
 
-    private static bool HaveSkins(MapInfo? info) => info == null || info.GameVersion >= new Version(1, 32);
+    // A list that holds nothing does not say whether its things would have skins. The map's other list does, else the layout of
+    // its info: 31 came with the skins.
+    private static bool HaveSkins(MapDoodads? doodads, MapUnits? units, MapInfo? info) =>
+        doodads is { Doodads.Count: > 0, FormatVersion: MapWidgetsFormatVersion.v8 } ? doodads.UseNewFormat
+        : units is { Units.Count: > 0, FormatVersion: MapWidgetsFormatVersion.v8 } ? units.UseNewFormat
+        : info == null || info.FormatVersion >= MapInfoFormatVersion.v31;
+
+    // Only the layout of The Frozen Throne has been both without them and with them.
+    private static bool HasSkins(MapWidgetsFormatVersion layout, bool skins) =>
+        layout > MapWidgetsFormatVersion.v8 || (layout == MapWidgetsFormatVersion.v8 && skins);
 }
