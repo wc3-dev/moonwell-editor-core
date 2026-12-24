@@ -166,8 +166,9 @@ players start and whether the map needs the expansion now. What came of it is a 
 
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
-A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
-others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. What needs all that
+such a file holds is refused too: the minimap's marks are made from the units, and a smaller map takes off what falls outside.
+War3Net writes all other files back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
 
 `ThingEdits`, `Properties`, `MarkEdits`, `WholeGround`, `MapSize`, `MapTables`, `Minimap`, `Strokes` and `TerrainClip` are what the
 tools do, each a few functions on a `TerrainEdit`. What was copied stays when another map is opened: `TerrainSubject` has it.
