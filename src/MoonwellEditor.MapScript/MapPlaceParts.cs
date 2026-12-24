@@ -57,6 +57,11 @@ internal sealed class RegionsPart : PlacedPart
             writer.WriteCall("EnableWeatherEffect", "we", JassKeyword.True);
         }
 
+        if (region.CameraBlocker != 0)
+        {
+            writer.WriteCall("AddCameraBlocker", name);
+        }
+
         if (!string.IsNullOrEmpty(region.AmbientSound))
         {
             writer.WriteCall(

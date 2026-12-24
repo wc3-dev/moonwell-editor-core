@@ -27,7 +27,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
         [typeof(RegionsPart)] = (273, 58),
         [typeof(CamerasPart)] = (273, 11),
         [typeof(CameraBoundsPart)] = (272, 272),
-        [typeof(StartLocationsPart)] = (272, 272),
+        [typeof(StartLocationsPart)] = (273, 273),
         [typeof(SurroundingsPart)] = (272, 273),
     };
 

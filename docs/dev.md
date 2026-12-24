@@ -190,12 +190,14 @@ start locations, and the tileset's light and sounds. Each says which files it is
 script.
 
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
-  changed by hand stays as it is, and the save says so.
+  changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the
+  JassHelper it can send a script through, each have their own.
 - The rest of the script stays byte for byte.
 - A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
   it is.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
-  writes no banners, so a function that is not in the list counts as the map's own.
+  writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
+  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.

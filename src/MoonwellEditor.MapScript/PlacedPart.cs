@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using War3Net.CodeAnalysis;
 
@@ -40,7 +41,7 @@ internal sealed partial class Content
         return this;
     }
 
-    /// <summary>Whether another content says the same: World Editor's versions space parentheses and columns differently.</summary>
+    /// <summary>Whether another content says the same, however its lines are spaced and set apart.</summary>
     public bool Same(Content other) => Difference(other) == null;
 
     /// <summary>Where another content first says something else, for a test to show; null when it says the same.</summary>
@@ -54,23 +55,25 @@ internal sealed partial class Content
             }
         }
 
-        return Difference(nameof(Variables), Variables, other.Variables, columns: true)
+        return Difference(nameof(Variables), Variables, other.Variables)
             ?? Difference(nameof(Calls), Calls, other.Calls)
             ?? Difference(nameof(Lines), Lines, other.Lines);
     }
 
-    /// <summary>A line without what changes nothing in it: its indent, and spaces inside parentheses.</summary>
-    public static string Plain(string line) => BeforeClose().Replace(AfterOpen().Replace(line.Trim(), "("), ")");
+    /// <summary>
+    /// A line without the spaces outside its strings, which change nothing in it: World Editor's versions, and the JassHelper it
+    /// can send a script through, each have their own.
+    /// </summary>
+    public static string Plain(string line) => Space().Replace(line, "${string}");
 
-    private static string? Difference(string piece, IReadOnlyList<string> one, IReadOnlyList<string> other, bool columns = false)
+    private static string? Difference(string piece, IReadOnlyList<string> one, IReadOnlyList<string> other)
     {
-        // Some community maps' Lua has its functions indented; what is written has World Editor's form of today.
-        var left = Normal(one, columns);
-        var right = Normal(other, columns);
+        var left = Normal(one);
+        var right = Normal(other);
         for (var i = 0; i < Math.Max(left.Count, right.Count); i++)
         {
             var (a, b) = (i < left.Count ? left[i] : "<none>", i < right.Count ? right[i] : "<none>");
-            if (a != b)
+            if (a != b && !SameButForAngles(a, b))
             {
                 return $"{piece} line {i}: [{a}] [{b}]";
             }
@@ -79,21 +82,20 @@ internal sealed partial class Content
         return null;
     }
 
-    // Without the blank lines round them.
-    private static List<string> Normal(IReadOnlyList<string> lines, bool columns) =>
-    [
-        .. lines.Select(line => columns ? Spaces().Replace(Plain(line), " ") : Plain(line))
-            .SkipWhile(line => line.Length == 0).Reverse().SkipWhile(line => line.Length == 0).Reverse(),
-    ];
+    private static List<string> Normal(IReadOnlyList<string> lines) => [.. lines.Select(Plain).Where(line => line.Length > 0)];
 
-    [GeneratedRegex(@"\([ ]+")]
-    private static partial Regex AfterOpen();
+    // World Editor before 1.31 has another last digit in one angle of a hundred.
+    private static bool SameButForAngles(string one, string other) =>
+        Angle().Replace(one, "#") == Angle().Replace(other, "#")
+        && Angle().Matches(one).Zip(Angle().Matches(other)).All(pair => Math.Abs(Number(pair.First) - Number(pair.Second)) <= 0.001m);
 
-    [GeneratedRegex(@"[ ]+\)")]
-    private static partial Regex BeforeClose();
+    private static decimal Number(Match match) => decimal.Parse(match.ValueSpan, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex("[ ]+")]
-    private static partial Regex Spaces();
+    [GeneratedRegex(@"-?\d+\.\d{3}(?!\d)")]
+    private static partial Regex Angle();
+
+    [GeneratedRegex(@"(?<string>""(?:[^""\\]|\\.)*"")|\s+")]
+    private static partial Regex Space();
 }
 
 /// <summary>

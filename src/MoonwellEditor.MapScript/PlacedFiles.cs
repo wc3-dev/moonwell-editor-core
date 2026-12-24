@@ -3,6 +3,7 @@ using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
+using War3Net.Build.Script;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.MapScript;
@@ -39,6 +40,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapCameras?> _cameras;
     private readonly Lazy<MapDoodads?> _doodads;
     private readonly Lazy<MapEnvironment?> _terrain;
+    private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
 
     public PlacedFiles(ScriptSources sources)
@@ -50,6 +52,7 @@ internal sealed class PlacedFiles
         _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
     }
 
@@ -69,6 +72,25 @@ internal sealed class PlacedFiles
     public MapCameras? Cameras => _cameras.Value;
 
     public MapDoodads? Doodads => _doodads.Value;
+
+    /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
+    public IReadOnlyList<string> UserCode
+    {
+        get
+        {
+            try
+            {
+                return _userCode.Value is { } code
+                    ? [.. code.CustomTextTriggers.Prepend(code.GlobalCustomScriptCode).Select(text => text?.Code?.TrimEnd('\0') ?? "")]
+                    : [];
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // War3Net throws whatever a broken file makes it throw.
+                return [];
+            }
+        }
+    }
 
     /// <summary>True for a map whose script is Lua.</summary>
     public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;

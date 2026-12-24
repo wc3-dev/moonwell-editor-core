@@ -106,7 +106,7 @@ internal sealed partial class UnitsPart : PlacedPart
             : content;
     }
 
-    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_unit_.{4}_\d{4,}) = u$")]
+    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_unit_.{4}_\d{4,})\s*=\s*u$")]
     private static partial Regex Afterwards();
 
     // A building by the game's data with the map's changes.

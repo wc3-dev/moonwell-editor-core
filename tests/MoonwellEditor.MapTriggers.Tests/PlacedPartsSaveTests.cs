@@ -194,11 +194,7 @@ public sealed class PlacedPartsSaveTests
     {
         using var map = EditedMap.Of(path);
         var before = map.Script;
-        map.Units(units =>
-        {
-            var start = units.First(unit => unit.TypeId == "sloc".FromRawcode());
-            start.Position = new Vector3(640f, -704f, start.Position.Z);
-        });
+        map.Info(info => info.Players[0].StartPosition = new Vector2(640f, -704f));
 
         Assert.Equal("", map.Save());
 
@@ -285,6 +281,48 @@ public sealed class PlacedPartsSaveTests
         Assert.Equal(1, Count(script, map.Lua ? "\nCreateAllDestructables()" : "call CreateAllDestructables("));
     }
 
+    // World Editor can send a map's script through JassHelper, which has spaces of its own.
+    [InstallFact]
+    public void A_script_that_JassHelper_spaced_gets_what_changed()
+    {
+        using var map = EditedMap.Of(InstallMaps.WarChasers);
+        using var spaced = EditedMap.Of(InstallMaps.WarChasers);
+        spaced.Rewrite(script => Regex.Replace(
+            Regex.Replace(script, @"\( +| +\)", match => match.Value.Trim()).Replace(" = ", "=", StringComparison.Ordinal), @"(?<=[(,] ?)-(?=\d)", "- "));
+        Assert.Matches(@"set gg_unit_\w+=BlzCreateUnitWithSkin\(p, '\w+', - \d", spaced.Script);
+
+        foreach (var each in new[] { map, spaced })
+        {
+            MoveAll(each);
+            Assert.Equal("", each.Save());
+        }
+
+        Assert.Equal(Regex.Replace(map.Script, @"\s+", ""), Regex.Replace(spaced.Script, @"\s+", ""));
+    }
+
+    // World Editor before 1.31 wrote no banner for the map's own script when there was none.
+    [InstallFact]
+    public void A_script_without_the_banner_of_the_maps_own_code_gets_what_changed()
+    {
+        const string Rule = "//***************************************************************************\n";
+        const string Banner = Rule + "//*\n//*  Custom Script Code\n//*\n" + Rule;
+        using var map = EditedMap.Of(Lost);
+        using var older = EditedMap.Of(Lost);
+        older.Rewrite(script => script.Replace("\r\n", "\n", StringComparison.Ordinal).Replace(Banner, "", StringComparison.Ordinal));
+        Assert.Equal(map.Script.Replace(Banner, "", StringComparison.Ordinal), older.Script);
+        Assert.NotEqual(map.Script, older.Script);
+
+        // Lost Temple has no region, so its first makes a new part.
+        foreach (var each in new[] { map, older })
+        {
+            MoveAll(each);
+            Assert.Equal("", each.Save());
+        }
+
+        Assert.Contains("function CreateRegions ", older.Script);
+        Assert.Equal(map.Script.Replace(Banner, "", StringComparison.Ordinal), older.Script);
+    }
+
     [InstallFact]
     public void A_part_changed_by_hand_is_left_while_the_others_are_written()
     {
@@ -303,6 +341,17 @@ public sealed class PlacedPartsSaveTests
     }
 
     private static int Count(string script, string text) => Regex.Matches(script, Regex.Escape(text)).Count;
+
+    // Moves every unit, item and region a little, and adds a region.
+    private static void MoveAll(EditedMap map)
+    {
+        map.Units(units => units.ForEach(unit => unit.Position += unit.TypeId == "sloc".FromRawcode() ? Vector3.Zero : new Vector3(32, 0, 0)));
+        map.Regions(regions =>
+        {
+            regions.ForEach(region => region.Left -= 32);
+            regions.Add(new Region { Name = "New one", Left = -64f, Bottom = -32f, Right = 64f, Top = 32f, AmbientSound = "" });
+        });
+    }
 
     // A region of the map's that nothing but CreateRegions uses, and one a trigger uses.
     private static (string Unused, string Used) RegionNames(string script)
