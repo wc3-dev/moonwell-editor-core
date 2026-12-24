@@ -41,9 +41,8 @@ internal sealed partial class TriggerScript
     /// <param name="catalog">The game's functions.</param>
     /// <param name="state">The triggers.</param>
     /// <param name="language">The map's language.</param>
-    /// <param name="format">The format of the map's <c>war3map.w3i</c>, which tells which World Editor saved it.</param>
     /// <exception cref="InvalidDataException">It cannot be written: the message says why, and which trigger it is.</exception>
-    public static TriggerCode Of(TriggerCatalog catalog, TriggerState state, ScriptLanguage language, MapInfoFormatVersion format)
+    public static TriggerCode Of(TriggerCatalog catalog, TriggerState state, ScriptLanguage language)
     {
         var script = new TriggerScript(catalog, state, language == ScriptLanguage.Lua);
         var items = state.Live.OfType<TriggerDefinition>().Where(item => item.IsEnabled).ToList();
@@ -66,9 +65,9 @@ internal sealed partial class TriggerScript
                 .. script._triggers.Select(trigger => TriggerNames.Trigger(trigger.Name)).Distinct(StringComparer.Ordinal)
                     .Select(name => script.Global("trigger", name, "null")),
             ],
-            script.InitGlobals(format),
-            ScriptText.Trimmed(header),
-            [.. own.SelectMany(script.Ended)],
+            script.InitGlobals(),
+            header.Length == 0 ? [] : ScriptText.Lines(header),
+            [.. own.SelectMany(ScriptText.Lines)],
             [
                 .. on.SelectMany(script.Trigger),
                 .. script.Starter("InitCustomTriggers", on.Select(trigger =>
@@ -98,19 +97,16 @@ internal sealed partial class TriggerScript
             ? trigger.RunOnMapInit
             : trigger.Functions.Exists(function => function is { Type: TriggerFunctionType.Event, IsEnabled: true, Name: AtStart }));
 
+    // Of the description's empty lines only the first line is written.
     private static List<string> Comment(TriggerDefinition trigger)
     {
         string[] description = string.IsNullOrEmpty(trigger.Description)
             ? []
-            : ["//", .. ScriptText.Lines(trigger.Description).Select(line => "// " + line)];
+            : ["//", .. ScriptText.Lines(trigger.Description).Where((line, at) => at == 0 || line.Length > 0).Select(line => "// " + line)];
         return [Rule, "// Trigger: " + trigger.Name, .. description, Rule];
     }
 
     private string ScriptTypeOf(VariableDefinition variable) => _catalog.Type(variable.Type)?.Script ?? variable.Type;
-
-    // The lines of the user's own code. Lua ends as its text does, JASS with one blank line.
-    private IReadOnlyList<string> Ended(string code) =>
-        _lua ? ScriptText.Lines(code) : ScriptText.Trimmed(code) is { Count: > 0 } lines ? [.. lines, ""] : [];
 
     // The functions in the map's language. The user's own lines are marked in them.
     private List<string> Written(List<string> jass) => _lua
@@ -143,7 +139,7 @@ internal sealed partial class TriggerScript
     private IEnumerable<string> OwnCode(TriggerDefinition trigger)
     {
         string[] stub = _lua ? [$"function InitTrig_{TriggerNames.Identifier(trigger.Name)}()", "end", ""] : [];
-        return stub.Concat(Ended(_state.CodeOf(trigger.Id))).Select(line => JassToLua.UserCode + line);
+        return stub.Concat(ScriptText.Lines(_state.CodeOf(trigger.Id))).Select(line => JassToLua.UserCode + line);
     }
 
     private string Declaration(VariableDefinition variable)
@@ -167,15 +163,14 @@ internal sealed partial class TriggerScript
         : value == null ? $"    {type,-23} {name}"
         : $"    {type,-23} {name,-26} = {value}";
 
-    // World Editor's JASS has the loops' local without a loop too since format 31. Its Lua has it only for a loop, and then a
-    // blank line.
-    private List<string> InitGlobals(MapInfoFormatVersion format)
+    // The loops' local is there for any array, also one whose type starts with nothing. Lua has a blank line after it.
+    private List<string> InitGlobals()
     {
         var started = _state.Variables
             .Select(variable => (Variable: variable, Value: StartsWith(variable)))
             .Where(each => each.Value != null)
             .ToList();
-        var local = started.Exists(each => each.Variable.IsArray || (!_lua && format >= MapInfoFormatVersion.v31));
+        var local = _state.Variables.Any(variable => variable.IsArray);
         List<string> body =
         [
             .. local ? ["local integer i = 0", .. _lua ? [""] : System.Array.Empty<string>()] : System.Array.Empty<string>(),

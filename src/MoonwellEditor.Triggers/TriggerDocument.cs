@@ -139,7 +139,7 @@ public sealed class TriggerDocument
         try
         {
             problem = null;
-            return TriggerScript.Of(_catalog, State, info.ScriptLanguage, info.FormatVersion);
+            return TriggerScript.Of(_catalog, State, info.ScriptLanguage);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
