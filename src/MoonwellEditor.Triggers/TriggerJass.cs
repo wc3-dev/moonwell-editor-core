@@ -19,6 +19,9 @@ internal sealed class TriggerJass
 {
     private const string Indent = "    ";
 
+    // Starts what comes after the first line of a custom script's text: World Editor puts the text in as it is.
+    private const string NextLine = JassToLua.UserCode + JassToLua.UserCode;
+
     private readonly TriggerCatalog _catalog;
     private readonly TriggerState _state;
     private readonly List<string> _lines = [];
@@ -55,9 +58,9 @@ internal sealed class TriggerJass
     public static string Named(CatalogPreset preset) =>
         preset.Code is ['`', .. var text, '`'] ? $"\"{text}\"" : preset.Code;
 
-    /// <summary>Lines one step further in; an empty one stays empty.</summary>
+    /// <summary>Lines one step further in, but for empty ones and those of a custom script's text after its first.</summary>
     public static IEnumerable<string> Indented(IEnumerable<string> lines) =>
-        lines.Select(line => line.Length == 0 ? line : Indent + line);
+        lines.Select(line => line.Length == 0 || line.StartsWith(NextLine, StringComparison.Ordinal) ? line : Indent + line);
 
     /// <summary>A line that calls a function.</summary>
     public static string Call(string function, params IEnumerable<string> arguments) =>
@@ -184,7 +187,7 @@ internal sealed class TriggerJass
             case "CommentString":
                 return [.. ScriptText.Lines(parameters[0].Value).Select(line => "// " + line)];
             case "CustomScriptCode":
-                return [.. ScriptText.Lines(parameters[0].Value).Select(line => JassToLua.UserCode + line)];
+                return [.. ScriptText.Lines(parameters[0].Value).Select((line, at) => (at == 0 ? JassToLua.UserCode : NextLine) + line)];
             case "ReturnAction":
                 return ["return"];
             case "AddTriggerEvent":

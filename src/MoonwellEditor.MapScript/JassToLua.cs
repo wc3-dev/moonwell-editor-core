@@ -12,8 +12,11 @@ namespace MoonwellEditor.MapScript;
 /// </summary>
 public sealed partial class JassToLua(ScriptTypes types)
 {
-    /// <summary>Starts a custom script line in the JASS that a Lua map's triggers are first written as.</summary>
-    public const char UserCode = '\u0001';
+    /// <summary>
+    /// Starts a custom script line in the JASS that a Lua map's triggers are first written as. A line with two of them is not
+    /// the first of its text.
+    /// </summary>
+    public const string UserCode = "\u0001";
 
     private readonly Dictionary<string, string> _locals = new(StringComparer.Ordinal);
 
@@ -24,9 +27,9 @@ public sealed partial class JassToLua(ScriptTypes types)
         foreach (var line in jass)
         {
             var text = line.Trim();
-            if (text.Length > 0 && text[0] == UserCode)
+            if (text.StartsWith(UserCode, StringComparison.Ordinal))
             {
-                lines.Add(line.Remove(line.IndexOf(UserCode, StringComparison.Ordinal), 1));
+                lines.Add(line.Replace(UserCode, "", StringComparison.Ordinal));
             }
             else if (!text.StartsWith("//", StringComparison.Ordinal))
             {

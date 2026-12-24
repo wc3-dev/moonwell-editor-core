@@ -115,7 +115,7 @@ internal sealed partial class TriggerScript
     // The functions in the map's language. The user's own lines are marked in them.
     private List<string> Written(List<string> jass) => _lua
         ? new JassToLua(_types).Lines(jass)
-        : [.. jass.Select(line => line.Replace(JassToLua.UserCode.ToString(), "", StringComparison.Ordinal))];
+        : [.. jass.Select(line => line.Replace(JassToLua.UserCode, "", StringComparison.Ordinal))];
 
     // A function that starts triggers; nothing when there are none to start.
     private List<string> Starter(string name, IEnumerable<string> calls) => calls.ToList() is { Count: > 0 } body

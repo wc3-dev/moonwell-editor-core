@@ -402,13 +402,17 @@ public sealed partial class TriggerScriptTests
         Assert.Contains("call TriggerRegisterVariableEvent( gg_trg_Untitled_Trigger_001, \"udg_Damage\", EQUAL, 0 )", Written(trial));
     }
 
-    [InstallFact]
-    public void A_custom_script_action_of_several_lines_has_each_in_one_of_its_own()
+    // World Editor's dialog takes one line, but a file can have more. World Editor 3.0.1 then puts the text in as it is
+    // (2026-12-24).
+    [InstallTheory]
+    [InlineData(InstallMaps.LostTemple, "\nset x = 1\n    set y = 2\n", "\n    \nset x = 1\n    set y = 2\n\nendfunction\n")]
+    [InlineData(Ferocity, "local t = {}\nt[1] = \"call\"", "\n    local t = {}\nt[1] = \"call\"\nend\n")]
+    public void A_custom_script_action_of_several_lines_has_each_in_one_of_its_own(string map, string text, string expected)
     {
-        var trial = new Trial(Ferocity);
-        Trigger(trial, "CustomScriptCode", ("p0", ParameterKind.Value, "local t = {}\nt[1] = \"call\""));
+        var trial = new Trial(map);
+        Trigger(trial, "CustomScriptCode", ("p0", ParameterKind.Value, text));
 
-        Assert.Contains("\n    local t = {}\n    t[1] = \"call\"\nend\n", Written(trial));
+        Assert.Contains(expected, Written(trial));
     }
 
     [InstallFact]
