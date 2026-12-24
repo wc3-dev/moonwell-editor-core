@@ -277,18 +277,20 @@ public sealed class PlacedScriptTests
         Assert.Equal(expected ?? "", Regex.Match(script!, "IssueImmediateOrder\\(u, \"(.*?)\"\\)").Groups[1].Value);
     }
 
-    // Likewise. An empty order does nothing in the game, but it is what World Editor writes.
+    // Likewise, for eight standard abilities and five kinds of custom ones based on each. An empty order does nothing in the
+    // game, but it is what World Editor writes.
     [Theory]
-    [InlineData("on", "webon", "IssueImmediateOrder(u, \"webon\")")]
-    [InlineData("on", "", "IssueImmediateOrder(u, \"\")")]
-    [InlineData("undo", "", "IssueImmediateOrder(u, \"\")")]
-    [InlineData("", "webon", "end")]
-    public void A_custom_abilitys_own_order_is_written_when_its_base_can_be_on(string has, string own, string expected)
+    [InlineData(true, "webon", "weboff", "webon")]
+    [InlineData(false, "webon", "weboff", "weboff")]
+    [InlineData(true, "", "weboff", "")]
+    [InlineData(false, "webon", "", "")]
+    [InlineData(false, "", "", "")]
+    public void A_custom_ability_always_gets_its_own_order_or_an_empty_one(bool active, string on, string off, string expected)
     {
         var units = SmallMap.Units(units =>
         {
             units.Add(SmallMap.NewUnit("hfoo", 3));
-            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = true });
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = active });
         });
 
         var script = SmallMap.Save(
@@ -296,9 +298,9 @@ public sealed class PlacedScriptTests
             MapUnits.FileName,
             SmallMap.File(MapUnits.FileName),
             units,
-            fields: ["A000 base Aweb", "A000 aord web", $"A000 aoro {own}", "Aweb aord web", $"Aweb {(has == "on" ? "aoro" : "aoru")} {has}"]).Text;
+            fields: ["A000 base Aweb", "A000 aord web", $"A000 aoro {on}", $"A000 aorf {off}", "Aweb aord web"]).Text;
 
-        Assert.Contains($"FourCC(\"hfoo\"))\r\n{expected}\r\n", script);
+        Assert.Contains($"FourCC(\"hfoo\"))\r\nIssueImmediateOrder(u, \"{expected}\")\r\n", script);
     }
 
     // As World Editor writes it (3.0.1, 2026-12-24).
