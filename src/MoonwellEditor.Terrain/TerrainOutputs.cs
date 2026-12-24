@@ -103,13 +103,13 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             file => file.Doodads,
             state.Things.All.Values.OfType<DoodadData>(),
             name,
-            (writer, file) => writer.Write(file)),
+            (writer, file) => writer.Write(Fitted(file))),
         MapUnits.FileName => Bytes(
             files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
             file => file.Units,
             state.Things.All.Values.OfType<UnitData>(),
             name,
-            (writer, file) => writer.Write(file)),
+            (writer, file) => writer.Write(Fitted(file))),
         MapRegions.FileName => Bytes(
             files.Regions ?? new MapRegions(MapRegionsFormatVersion.v5),
             file => file.Regions,
@@ -134,6 +134,28 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         list(now).Clear();
         list(now).AddRange(items);
         return list(now).Count == 0 && _disk[name] == null ? null : Bytes(writer => write(writer, now));
+    }
+
+    // A file in Reign of Chaos' layout has no room for all that a thing can have: with such a thing it takes The Frozen Throne's.
+    private static MapDoodads Fitted(MapDoodads file)
+    {
+        if (file.FormatVersion < MapWidgetsFormatVersion.v8 && file.Doodads.Any(doodad => doodad.Drops()))
+        {
+            (file.FormatVersion, file.SubVersion) = (MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11);
+        }
+
+        return file;
+    }
+
+    private static MapUnits Fitted(MapUnits file)
+    {
+        if (file.Units.Any(unit => unit.NeedsExpansion()))
+        {
+            file.FormatVersion = file.FormatVersion < MapWidgetsFormatVersion.v8 ? MapWidgetsFormatVersion.v8 : file.FormatVersion;
+            file.SubVersion = MapWidgetsSubVersion.v11;
+        }
+
+        return file;
     }
 
     // Its head is that of War3Net's file, whose list of cells is slow to fill: the cells follow it as they are.

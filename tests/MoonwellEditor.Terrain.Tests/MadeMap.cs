@@ -50,6 +50,8 @@ internal sealed class MadeMap : IDisposable
 
     public void Put(MapPathingMap pathing) => Put(MapPathingMap.FileName, Bytes(writer => writer.Write(pathing)));
 
+    public void Put(MapDoodads doodads) => Put(MapDoodads.FileName, Bytes(writer => writer.Write(doodads)));
+
     /// <summary>Puts units and items, numbered from 1 in their order.</summary>
     public void Put(params UnitData[] units)
     {
@@ -73,7 +75,7 @@ internal sealed class MadeMap : IDisposable
             file.Doodads.Add(doodad);
         }
 
-        Put(MapDoodads.FileName, Bytes(writer => writer.Write(file)));
+        Put(file);
     }
 
     public IReadOnlyList<PlacedThing> Things(GraphicsMode mode = GraphicsMode.Sd) => Terrain.Things(mode);

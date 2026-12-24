@@ -89,7 +89,7 @@ internal static class Properties
     // A table of the map's takes the place of the thing's own drops, and the other way round.
     private static void SetDrops(WidgetData thing, ThingValues values)
     {
-        var dropped = Drops(thing);
+        var dropped = thing.Drops();
         if (values.DropTable is { } table)
         {
             thing.MapItemTableId = Math.Max(table, -1);
@@ -106,7 +106,7 @@ internal static class Properties
             thing.MapItemTableId = thing.ItemTableSets.Count > 0 ? -1 : thing.MapItemTableId;
         }
 
-        if (dropped != Drops(thing))
+        if (dropped != thing.Drops())
         {
             Mark(thing);
         }
@@ -120,11 +120,9 @@ internal static class Properties
     {
         if (thing is DoodadData doodad)
         {
-            ScriptMade.Set(doodad, Drops(thing));
+            ScriptMade.Set(doodad, thing.Drops());
         }
     }
-
-    private static bool Drops(WidgetData thing) => thing.MapItemTableId >= 0 || thing.ItemTableSets.Count > 0;
 
     private static void Set(TerrainEdit edit, DoodadData doodad, ThingValues values, int variations)
     {

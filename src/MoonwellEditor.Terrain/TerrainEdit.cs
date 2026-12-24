@@ -13,7 +13,8 @@ namespace MoonwellEditor.Terrain;
 /// <summary>
 /// A step of an edit while it is made. It changes the terrain at once, and nothing in place: what it gives to change is a copy,
 /// and the one before goes into the step. What follows from a change is done here once for every tool: things rise and sink
-/// with the ground, the pathing under what changed is worked out again, and the map's info knows where the players start.
+/// with the ground, the pathing under what changed is worked out again, and the map's info knows where the players start and whether the map
+/// needs the expansion.
 /// </summary>
 internal sealed class TerrainEdit
 {
@@ -234,6 +235,7 @@ internal sealed class TerrainEdit
 
         Repath();
         Start();
+        Expand();
     }
 
     // What was put back as it was did not change.
@@ -361,6 +363,17 @@ internal sealed class TerrainEdit
                     info.Players[player].StartPosition = at;
                 });
             }
+        }
+    }
+
+    // World Editor marks a map as one that needs the expansion when it has such a thing, and lays out its units' file so (all of
+    // the install's maps, 3.0.1).
+    private void Expand()
+    {
+        if (_state.Info is { } info && !info.MapFlags.HasFlag(MapFlags.RequiresExpansion)
+            && _step.Things.Values.Any(swap => swap.After is UnitData unit && unit.NeedsExpansion()))
+        {
+            SetInfo(changed => changed.MapFlags |= MapFlags.RequiresExpansion);
         }
     }
 

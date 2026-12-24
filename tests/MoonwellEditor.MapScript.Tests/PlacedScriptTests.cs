@@ -79,6 +79,29 @@ public sealed class PlacedScriptTests
                 .Split("\r\n").Where(line => line.Length > 0 && line != "end" && !line.StartsWith("local ", StringComparison.Ordinal))));
     }
 
+    // As World Editor writes it (3.0.1, 2026-12-24).
+    [Theory]
+    [InlineData("1", "7", -1, "7")]
+    [InlineData("1", "7", 4, "4")]
+    [InlineData("0", "24", -1, "24")]
+    [InlineData("0", "24", 4, "24")] // its type allows no colour of its own
+    [InlineData("0", "-1", -1, null)]
+    [InlineData("", "", -1, "0")] // The Frozen Throne's tables have no colour for an item
+    public void An_item_gets_the_colour_of_its_type_or_its_own(string allowed, string color, int own, string? expected)
+    {
+        var items = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("ratf", 3, item: true));
+            units[^1].CustomPlayerColorId = own;
+        });
+
+        var script = SmallMap.Save(
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), items, null, $"ratf itcc {allowed}", $"ratf itco {color}").Text!;
+
+        var after = Regex.Match(script, @"\r\ni = BlzCreateItemWithSkin\(.*\r\n(?<next>.*)\r\n").Groups["next"].Value;
+        Assert.Equal(expected == null ? "end" : $"BlzSetItemColor(i, ConvertPlayerColor({expected}))", after);
+    }
+
     // Its variable is the script's only one, so the script has none while the part is written again.
     [Fact]
     public void A_maps_only_region_can_be_renamed_and_removed_again()

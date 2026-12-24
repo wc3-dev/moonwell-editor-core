@@ -106,7 +106,7 @@ internal static class SmallMap
         string? Field(string id, string field) =>
             fields.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2];
         ScriptSources Files(byte[] bytes) =>
-            new(name => name == file ? bytes : Store.Read(name), Field, _ => false, id => id == "LTlt");
+            new(name => name == file ? bytes : Store.Read(name), Field, id => id == "LTlt");
 
         return PlacedScript.Write(
             script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);

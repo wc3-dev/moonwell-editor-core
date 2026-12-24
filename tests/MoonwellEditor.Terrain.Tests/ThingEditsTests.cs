@@ -3,6 +3,7 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Extensions;
+using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -292,6 +293,58 @@ public sealed class ThingEditsTests
         Assert.Equal((before.Health, before.Mana, before.Level, before.Facing), (after.Health, after.Mana, after.Level, after.Facing));
         Assert.Empty(after.Items);
         Assert.Empty(after.Drops);
+    }
+
+    // The units' file of a map that does not need the expansion has no room for them (World Editor 3.0.1).
+    [InstallTheory]
+    [InlineData("Hpal", 30, null)]
+    [InlineData("ngna", null, 0)]
+    public void Own_attributes_and_a_drop_from_a_table_make_a_map_need_the_expansion(string type, int? strength, int? table)
+    {
+        using var map = EditedMap.OfFixture("we-heavy-archive/ObjectEditorTest.w3x");
+        (MapWidgetsSubVersion Layout, bool Expansion, int Strength, int Table) Saved()
+        {
+            map.Map.Save();
+            var file = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits());
+            var unit = file.Units.Single(unit => unit.TypeId.ToRawcode() == type);
+            var info = map.Saved("war3map.w3i", reader => reader.ReadMapInfo());
+            return (file.SubVersion, info.MapFlags.HasFlag(MapFlags.RequiresExpansion), unit.HeroStrength, unit.MapItemTableId);
+        }
+
+        var number = map.Place(ThingKind.Unit, type, 0, 0);
+        Assert.Equal((MapWidgetsSubVersion.v9, false, 0, -1), Saved());
+
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(Strength: strength, DropTable: table))));
+
+        Assert.Equal((MapWidgetsSubVersion.v11, true, strength ?? 0, table ?? -1), Saved());
+        Assert.True(map.Map.Undo());
+        Assert.Equal((MapWidgetsSubVersion.v9, false, 0, -1), Saved());
+    }
+
+    [InstallFact]
+    public void Drops_find_room_in_a_doodads_file_of_Reign_of_Chaos()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        var tree = new DoodadData { TypeId = "LTlt".FromRawcode(), Position = new Vector3(512, 512, 0), Scale = Vector3.One, Life = 100 };
+        made.Put(new MapDoodads(MapWidgetsFormatVersion.v7, MapWidgetsSubVersion.v9, useNewFormat: false) { Doodads = { tree } });
+        MapDoodads Saved()
+        {
+            made.Map.Save();
+            using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, MapDoodads.FileName)));
+            return reader.ReadMapDoodads();
+        }
+
+        var number = Assert.Single(made.Terrain.State.Things.All).Key;
+        made.Terrain.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, 640, 512)]));
+        Assert.Equal(MapWidgetsFormatVersion.v7, Saved().FormatVersion);
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(
+            [number], new ThingValues(Drops: [new DropSet([new Chance("ratf", 100)])]))));
+
+        var saved = Saved();
+        Assert.Equal((MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11), (saved.FormatVersion, saved.SubVersion));
+        Assert.Equal("ratf", saved.Doodads[0].ItemTableSets[0].Items[0].ItemId.ToRawcode());
     }
 
     [InstallFact]

@@ -21,6 +21,16 @@ internal static class WidgetExtensions
     /// <summary>Whether it is a player's start location.</summary>
     public static bool IsStart(this WidgetData thing) => thing is UnitData && thing.TypeId == StartLocation;
 
+    /// <summary>Whether it drops items, its own or those of one of the map's tables.</summary>
+    public static bool Drops(this WidgetData thing) => thing.MapItemTableId >= 0 || thing.ItemTableSets.Count > 0;
+
+    /// <summary>
+    /// Whether it has what the file of a Reign of Chaos map has no room for: a hero's own attributes, or a table of the map's to
+    /// drop from.
+    /// </summary>
+    public static bool NeedsExpansion(this UnitData unit) =>
+        unit.MapItemTableId >= 0 || unit.HeroStrength != 0 || unit.HeroAgility != 0 || unit.HeroIntelligence != 0;
+
     /// <summary>Whether it is a doodad or destructable that keeps the height its file has, wherever the ground goes.</summary>
     public static bool IsFixed(this WidgetData thing) =>
         thing is DoodadData { State: var state } && state.HasFlag(DoodadState.WithZ);
