@@ -107,11 +107,13 @@ public sealed class PlacedScriptTests
 
     // Seen in all 22 maps known with such items, from World Editor's first beta to 3.0.1.
     [Theory]
-    [InlineData(true, 6127, "ChooseRandomItemEx(ITEM_TYPE_PERMANENT, 2)")]
-    [InlineData(true, 6140, "ChooseRandomItemExWithFilter(ITEM_TYPE_PERMANENT, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
-    [InlineData(false, 6127, "ChooseRandomItem(2)")]
-    [InlineData(false, 7003, "ChooseRandomItem(2)")]
-    public void A_random_item_is_chosen_by_its_class_on_a_map_that_uses_the_classes(bool classes, int editor, string expected)
+    [InlineData(true, 6127, "YiI2", "ChooseRandomItemEx(ITEM_TYPE_PERMANENT, 2)")]
+    [InlineData(true, 6127, "YYI2", "ChooseRandomItemEx(ITEM_TYPE_ANY, 2)")]
+    [InlineData(true, 6140, "YiI2", "ChooseRandomItemExWithFilter(ITEM_TYPE_PERMANENT, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
+    [InlineData(true, 7003, "YYI2", "ChooseRandomItemExWithFilter(ITEM_TYPE_ANY, 2, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY)")]
+    [InlineData(false, 6071, "YYI2", "ChooseRandomItem(2)")]
+    [InlineData(false, 7003, "YYI2", "ChooseRandomItem(2)")]
+    public void A_random_item_is_chosen_by_its_class_on_a_map_that_uses_the_classes(bool classes, int editor, string item, string expected)
     {
         var info = SmallMap.Info(info =>
         {
@@ -123,7 +125,7 @@ public sealed class PlacedScriptTests
         var units = SmallMap.Units(units =>
         {
             units.Add(SmallMap.NewUnit("hpea", 0));
-            units[^1].ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "YiI2".FromRawcode(), Chance = 100 } } });
+            units[^1].ItemTableSets.Add(new RandomItemSet { Items = { new RandomItemSetItem { ItemId = item.FromRawcode(), Chance = 100 } } });
         });
 
         var change = SmallMap.Save(

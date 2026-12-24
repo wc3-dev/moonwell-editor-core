@@ -96,7 +96,10 @@ internal static class ItemDrops
     public static string Item(PlacedFiles files, int id) =>
         RandomItemProvider.IsRandomItem(id, out var itemClass, out var level) ? Random(files, itemClass, level) : JassLiteral.FourCC(id);
 
-    /// <summary>The choice of a random item of a class and level; by the level alone on a map that does without the classes.</summary>
+    /// <summary>
+    /// The choice of a random item of a class and level; by the level alone on a map that does without the classes. World Editor
+    /// 2.0.4 and later also name the kind of equipment and the tag it can have, any here.
+    /// </summary>
     public static string Random(PlacedFiles files, ItemClass itemClass, int level)
     {
         if (!files.Info.MapFlags.HasFlag(MapFlags.UseItemClassificationSystem))
@@ -104,10 +107,9 @@ internal static class ItemDrops
             return JassExpression.InvokeSpaced("ChooseRandomItem", JassLiteral.Int(level));
         }
 
-        var type = "ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant();
-        return files.ItemFilters
-            ? JassExpression.InvokeSpaced(
-                "ChooseRandomItemExWithFilter", type, JassLiteral.Int(level), "EQUIPMENT_TYPE_ANY", "ITEMTAG_TYPE_ANY")
-            : JassExpression.InvokeSpaced("ChooseRandomItemEx", type, JassLiteral.Int(level));
+        var (type, number) = ("ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant(), JassLiteral.Int(level));
+        return files.FiltersItems
+            ? JassExpression.InvokeSpaced("ChooseRandomItemExWithFilter", type, number, "EQUIPMENT_TYPE_ANY", "ITEMTAG_TYPE_ANY")
+            : JassExpression.InvokeSpaced("ChooseRandomItemEx", type, number);
     }
 }

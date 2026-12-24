@@ -13,8 +13,8 @@ namespace MoonwellEditor.Terrain;
 /// <summary>
 /// A step of an edit while it is made. It changes the terrain at once, and nothing in place: what it gives to change is a copy,
 /// and the one before goes into the step. What follows from a change is done here once for every tool: things rise and sink
-/// with the ground, the pathing under what changed is worked out again, and the map's info knows where the players start and whether the map
-/// needs the expansion.
+/// with the ground, the pathing under what changed is worked out again, and the map's info knows where the players start and
+/// whether the map needs the expansion.
 /// </summary>
 internal sealed class TerrainEdit
 {
