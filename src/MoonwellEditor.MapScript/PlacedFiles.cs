@@ -20,9 +20,10 @@ public sealed record ScriptSources(
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
 {
-    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 7000 of 3.0.0
-    // (and of the last 2.0.4) and 7003 of 3.0.1.
+    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 6140 of 2.0.4,
+    // 7000 of 3.0.0 (and of the last 2.0.4) and 7003 of 3.0.1.
     private const int Editor129 = 6060;
+    private const int Editor204 = 6140;
     private const int Editor300 = 7000;
     private const int Editor301 = 7003;
 
@@ -72,6 +73,9 @@ internal sealed class PlacedFiles
 
     /// <summary>Whether every unit, item and destructable is made with its skin, also one that has its own type's.</summary>
     public bool Skins => Info.FormatVersion >= MapInfoFormatVersion.v31;
+
+    /// <summary>Whether a random item of a class is chosen with filters for its equipment and tag, as since 2.0.4.</summary>
+    public bool FiltersItems => (int)Info.EditorVersion >= Editor204;
 
     /// <summary>Whether the map was saved with World Editor 3.0 or later.</summary>
     public bool Editor3 => (int)Info.EditorVersion >= Editor300;

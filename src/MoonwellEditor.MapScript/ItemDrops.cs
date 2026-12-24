@@ -96,9 +96,15 @@ internal static class ItemDrops
         RandomItemProvider.IsRandomItem(id, out var itemClass, out var level) ? Random(files, itemClass, level) : JassLiteral.FourCC(id);
 
     /// <summary>
-    /// The choice of a random item of a class and level; for any class, World Editor 3.0 and later use a function of its own.
+    /// The choice of a random item of a class and level. World Editor 2.0.4 and later also name the kind of equipment and the
+    /// tag it can have, any here, and 3.0 and later have a function of its own for any class.
     /// </summary>
-    public static string Random(PlacedFiles files, ItemClass itemClass, int level) => itemClass == ItemClass.Any && files.Editor3
-        ? JassExpression.InvokeSpaced("ChooseRandomItem", JassLiteral.Int(level))
-        : JassExpression.InvokeSpaced("ChooseRandomItemEx", "ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant(), JassLiteral.Int(level));
+    public static string Random(PlacedFiles files, ItemClass itemClass, int level)
+    {
+        var (type, number) = ("ITEM_TYPE_" + itemClass.ToString().ToUpperInvariant(), JassLiteral.Int(level));
+        return itemClass == ItemClass.Any && files.Editor3 ? JassExpression.InvokeSpaced("ChooseRandomItem", number)
+            : files.FiltersItems ? JassExpression.InvokeSpaced(
+                "ChooseRandomItemExWithFilter", type, number, "EQUIPMENT_TYPE_ANY", "ITEMTAG_TYPE_ANY")
+            : JassExpression.InvokeSpaced("ChooseRandomItemEx", type, number);
+    }
 }

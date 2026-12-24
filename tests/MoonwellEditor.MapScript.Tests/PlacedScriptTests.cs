@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -80,6 +81,27 @@ public sealed class PlacedScriptTests
     }
 
     // As World Editor writes it (3.0.1, 2026-12-24).
+    [Fact]
+    public void A_random_item_of_a_class_is_chosen_with_filters_and_one_of_any_class_is_not()
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.Add(SmallMap.NewUnit("ngna", 3));
+            units[^1].ItemTableSets.Add(new RandomItemSet
+            {
+                Items =
+                {
+                    new RandomItemSetItem { ItemId = "YkI1".FromRawcode(), Chance = 50 }, new RandomItemSetItem { ItemId = "YYI2".FromRawcode(), Chance = 50 },
+                },
+            });
+        });
+
+        var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text;
+
+        Assert.Contains("RandomDistAddItem(ChooseRandomItemExWithFilter(ITEM_TYPE_POWERUP, 1, EQUIPMENT_TYPE_ANY, ITEMTAG_TYPE_ANY), 50)\r\n", script);
+        Assert.Contains("RandomDistAddItem(ChooseRandomItem(2), 50)\r\n", script);
+    }
+
     [Theory]
     [InlineData("1", "7", -1, "7")]
     [InlineData("1", "7", 4, "4")]
