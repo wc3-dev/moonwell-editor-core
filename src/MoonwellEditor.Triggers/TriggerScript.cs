@@ -87,10 +87,15 @@ internal sealed partial class TriggerScript
             atStart.Count > 0,
             Things(Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions))),
             Things(script._triggers.SelectMany(trigger => trigger.Functions).SelectMany(function => function.AllParameters())
-                .Select(parameter => parameter.Value)))
+                .Select(parameter => parameter.Value).Concat(InTexts(script._triggers))))
         {
             Watched = [.. watched[true].Select(script.Declaration)],
+            InTexts = InTexts(on),
         };
+
+        HashSet<string> InTexts(IEnumerable<TriggerDefinition> triggers) => triggers.Where(trigger => trigger.IsCustomTextTrigger)
+            .SelectMany(trigger => TriggerNames.PlacedIn(state.CodeOf(trigger.Id)))
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     // The placed things among some names.

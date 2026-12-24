@@ -372,26 +372,17 @@ internal sealed partial class Script
         .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The placed things that have a variable, whether or not the script sets it.</summary>
-    public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(ThingsIn).ToHashSet(StringComparer.Ordinal);
+    public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(TriggerNames.PlacedIn).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Whether anything after the globals has a name in it.</summary>
-    public bool Uses(string name)
-    {
-        var whole = new Regex($@"(?<!\w){Regex.Escape(name)}(?!\w)");
-        return Lines.Skip(GlobalsEnd).Any(whole.IsMatch);
-    }
+    /// <summary>The placed things that the code after the globals names.</summary>
+    public HashSet<string> UsedThings() =>
+        TriggerNames.PlacedIn(ScriptCode.Of(Lines.Skip(GlobalsEnd), Lua)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The first name of World Editor's in a line; "" for none.</summary>
     public static string NameIn(string line) => GeneratedName().Match(line).Value;
 
-    /// <summary>The names of placed things in a line.</summary>
-    public static IEnumerable<string> ThingsIn(string line) => Thing().Matches(line).Select(match => match.Value);
-
     [GeneratedRegex(@"(?<!\w)(?:gg_(?:unit|item|dest)_.{4}_\d{4,}|gg_\w+)")]
     private static partial Regex GeneratedName();
-
-    [GeneratedRegex(@"(?<!\w)gg_(?:unit|item|dest)_.{4}_\d{4,}(?!\w)")]
-    private static partial Regex Thing();
 
     [GeneratedRegex(@"^\s*(?:set\s+)?(gg_(?:unit|item|dest)_.{4}_\d{4,})\s*=\s*(?:u|i|\w*Create\w*\(.*)$")]
     private static partial Regex SetThing();

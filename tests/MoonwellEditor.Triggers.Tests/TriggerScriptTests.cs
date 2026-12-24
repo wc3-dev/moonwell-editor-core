@@ -513,6 +513,35 @@ public sealed partial class TriggerScriptTests
         Assert.Contains(expected, Written(trial));
     }
 
+    // As World Editor has it (3.0.1, 2026-12-24): a comment in such a text counts, and a description does not.
+    [InstallFact]
+    public void The_text_of_a_trigger_names_things_on_the_map()
+    {
+        var trial = new Trial();
+        foreach (var (name, on) in new[] { ("gg_unit_hfoo_0001", true), ("gg_unit_hfoo_0002", false) })
+        {
+            var id = trial.Add(TriggerItemKind.Trigger);
+            var state = trial.Triggers.State;
+            trial.Triggers.State = state with
+            {
+                Items =
+                [
+                    .. state.Items.Select(item => item.Id != id ? item : new TriggerDefinition
+                    {
+                        Id = id, ParentId = item.ParentId, Name = item.Name, Description = "gg_unit_hfoo_0003", IsEnabled = on, IsCustomTextTrigger = true,
+                    }),
+                ],
+            };
+            trial.Edit(edits => edits.SetCode(id, "// " + name));
+        }
+
+        var code = trial.Triggers.Code(trial.Info, out _)!;
+
+        Assert.Equal(["gg_unit_hfoo_0001"], code.InTexts);
+        Assert.Equal(["gg_unit_hfoo_0001", "gg_unit_hfoo_0002"], code.Named.Order(StringComparer.Ordinal));
+        Assert.Empty(code.Placed);
+    }
+
     [InstallFact]
     public void A_map_with_vjass_keeps_its_script()
     {

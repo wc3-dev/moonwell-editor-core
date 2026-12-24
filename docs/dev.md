@@ -245,6 +245,9 @@ World Editor compiles a trigger when it saves, and switches one with an error of
 few functions that the game's script has not, or that take something else there (`ScriptTypes.Takes`), and a JASS map with one
 does not start.
 
+World Editor makes a variable for a placed thing when a parameter names it or the text of a trigger does, in a comment too. It makes
+none for the user's other code, which then fails; the editor makes one for each thing that code uses.
+
 In Lua, the game tells of a change of a variable only when that is a field of its table `globals`. So the variables whose changes an
 event waits for are written that way everywhere, and declared in a call at the end of the script. The map's own Lua has to use
 `globals.udg_Name` for one itself: World Editor leaves the user's texts as they are, and so does `TriggerScript`.
