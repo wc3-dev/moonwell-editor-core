@@ -95,7 +95,9 @@ internal static class Kinds
         { Type: TriggerItemType.RootCategory } => TriggerItemKind.Root,
         TriggerCategoryDefinition => TriggerItemKind.Category,
         TriggerVariableDefinition => TriggerItemKind.Variable,
-        { Type: TriggerItemType.Comment } => TriggerItemKind.Comment,
+
+        // A comment from before World Editor 1.32 is a trigger with a mark.
+        { Type: TriggerItemType.Comment } or TriggerDefinition { IsComment: true } => TriggerItemKind.Comment,
         { Type: TriggerItemType.Script } => TriggerItemKind.Script,
         TriggerDefinition { IsCustomTextTrigger: true } => TriggerItemKind.Custom,
         _ => TriggerItemKind.Trigger,

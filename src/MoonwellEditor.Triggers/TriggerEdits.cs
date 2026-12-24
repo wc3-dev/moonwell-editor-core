@@ -92,9 +92,9 @@ public sealed partial class TriggerEdits
         ScriptText.Check(name);
 
         // "A B" and "A_B" are the same in the script.
-        if (item.Type != TriggerItemType.Comment && State.Live.Any(other => other.Id != id
+        if (Kinds.Of(item) != TriggerItemKind.Comment && State.Live.Any(other => other.Id != id
             && other.GetType() == item.GetType()
-            && other.Type != TriggerItemType.Comment
+            && Kinds.Of(other) != TriggerItemKind.Comment
             && SameInScript(other.Name, name)))
         {
             throw new RefusedException(TriggersError.NameTaken, Texts.Get("trigger.nameTaken", ("name", name)));
@@ -102,7 +102,7 @@ public sealed partial class TriggerEdits
 
         var before = item.Name;
         Own<TriggerItem>(id).Name = name;
-        if (item is TriggerDefinition { Type: TriggerItemType.Gui } trigger)
+        if (item is TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false } trigger)
         {
             ChangeUses(TriggerNames.Trigger(before), parameter => parameter.Value = TriggerNames.Trigger(name));
             if (trigger.IsCustomTextTrigger)
@@ -164,7 +164,7 @@ public sealed partial class TriggerEdits
                     _variables.RemoveAll(variable => variable.Id == item.Id);
                     ClearUses(item.Name);
                     break;
-                case TriggerDefinition { Type: TriggerItemType.Gui }:
+                case TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false }:
                     ClearUses(TriggerNames.Trigger(item.Name));
                     break;
             }

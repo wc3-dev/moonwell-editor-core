@@ -14,7 +14,7 @@ internal sealed partial class Content
 
     public IReadOnlyDictionary<Section, IReadOnlyList<string>> Sections => _sections;
 
-    public IReadOnlyList<string> Variables { get; init; } = [];
+    public IReadOnlyList<string> Variables { get; set; } = [];
 
     public IReadOnlyList<string> Calls { get; init; } = [];
 
@@ -135,8 +135,8 @@ internal abstract class PlacedPart
     /// <summary>Whether it makes a placed thing, by the thing's name, and so changes once a trigger names that.</summary>
     public virtual bool Makes(string name) => false;
 
-    /// <summary>The placed things a script's own lines of it have variables for, out of all the script declares.</summary>
-    public virtual IReadOnlySet<string> NamesIn(Script script, IReadOnlySet<string> declared) => declared;
+    /// <summary>The placed things a script's own lines of it make into variables, out of all that the script sets one for.</summary>
+    public virtual IReadOnlySet<string> NamesIn(Script script, IReadOnlySet<string> set) => set;
 
     /// <summary>
     /// Whether the user hears that a script does not have it as World Editor writes it, even when nothing in the script would

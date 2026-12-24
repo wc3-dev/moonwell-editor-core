@@ -322,6 +322,19 @@ internal sealed partial class Script
         return true;
     }
 
+    /// <summary>
+    /// The placed things that have a variable the script sets, where it makes the thing or in the line after that. World
+    /// Editor declares one too for a thing that only something switched off in the triggers names, and sets it nowhere.
+    /// </summary>
+    public HashSet<string> SetThings() => Lines.Skip(GlobalsEnd)
+        .Select(line => SetThing().Match(line))
+        .Where(match => match.Success)
+        .Select(match => match.Groups[1].Value)
+        .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>The placed things that have a variable, whether or not the script sets it.</summary>
+    public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(ThingsIn).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Whether anything after the globals has a name in it.</summary>
     public bool Uses(string name)
     {
@@ -332,8 +345,17 @@ internal sealed partial class Script
     /// <summary>The first name of World Editor's in a line; "" for none.</summary>
     public static string NameIn(string line) => GeneratedName().Match(line).Value;
 
+    /// <summary>The names of placed things in a line.</summary>
+    public static IEnumerable<string> ThingsIn(string line) => Thing().Matches(line).Select(match => match.Value);
+
     [GeneratedRegex(@"(?<!\w)(?:gg_(?:unit|item|dest)_.{4}_\d{4,}|gg_\w+)")]
     private static partial Regex GeneratedName();
+
+    [GeneratedRegex(@"(?<!\w)gg_(?:unit|item|dest)_.{4}_\d{4,}(?!\w)")]
+    private static partial Regex Thing();
+
+    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_(?:unit|item|dest)_.{4}_\d{4,}) = (?:u|i|\w*Create\w*\(.*)$")]
+    private static partial Regex SetThing();
 
     [GeneratedRegex(@"\bgg_[a-z]+_")]
     private static partial Regex VariableKind();

@@ -21,9 +21,10 @@ public sealed record ScriptSources(
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
 internal sealed class PlacedFiles
 {
-    // World Editor's versions by their build: 6060 is 1.31, with 24 players, and 7000 is 2.0.
+    // World Editor's versions by their build: 6060 is 1.31, with 24 players, 7000 is 2.0 and 7003 is 3.0.
     private const int Editor131 = 6060;
     private const int Editor20 = 7000;
+    private const int Editor30 = 7003;
 
     private readonly ScriptSources _sources;
     private readonly Lazy<MapInfo?> _info;
@@ -74,6 +75,9 @@ internal sealed class PlacedFiles
 
     /// <summary>Whether the map was saved with World Editor 2.0 or later.</summary>
     public bool Editor2 => (int)Info.EditorVersion >= Editor20;
+
+    /// <summary>The native that gives an item its colour: World Editor 3.0 calls it by its newer name.</summary>
+    public string ColorsItem => (int)Info.EditorVersion >= Editor30 ? "BlzSetItemColor" : "SetItemColor";
 
     /// <summary>The ground's height at a point.</summary>
     public float GroundAt(float x, float y) => _ground.Value.GroundAt(x, y);

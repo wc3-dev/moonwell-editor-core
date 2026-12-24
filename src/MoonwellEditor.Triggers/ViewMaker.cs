@@ -89,7 +89,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                 .. names.Things.Where(thing => thing.Type == type)
                     .Select(thing => new Choice(thing.ScriptName, MapNames.Shown(thing.Name))),
                 .. state.Live.OfType<TriggerDefinition>()
-                    .Where(each => type == "trigger" && each.Type == TriggerItemType.Gui)
+                    .Where(each => type == "trigger" && each is { Type: TriggerItemType.Gui, IsComment: false })
                     .Select(each => new Choice(TriggerNames.Trigger(each.Name), MapNames.Shown(each.Name))),
             ],
             [

@@ -18,11 +18,19 @@ public sealed class TriggerNamesTests
     [Theory]
     [InlineData("Dragon's Lair ", "Dragon_s_Lair")]
     [InlineData("Région", "R__gion")]
-    [InlineData("Café", "Caf__")]
     [InlineData("  Lead", "__Lead")]
     [InlineData("100% -> go", "100_____go")]
-    [InlineData("东", "___")]
     [InlineData("🐉x", "____x")]
     public void A_name_has_an_underscore_for_each_byte_of_what_a_script_cannot_have(string name, string expected) =>
+        Assert.Equal(expected, TriggerNames.Identifier(name));
+
+    // The game does not start a map whose JASS has a name that ends in an underscore.
+    [Theory]
+    [InlineData("Go!", "Go_u")]
+    [InlineData("Go_", "Go_u")]
+    [InlineData("-- Intro -- ", "___Intro___u")]
+    [InlineData("Café", "Caf__u")]
+    [InlineData("", "u")]
+    public void A_name_that_would_end_in_an_underscore_has_a_u_behind_it(string name, string expected) =>
         Assert.Equal(expected, TriggerNames.Identifier(name));
 }

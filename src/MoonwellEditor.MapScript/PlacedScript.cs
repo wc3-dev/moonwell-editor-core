@@ -77,14 +77,14 @@ public static partial class PlacedScript
             return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))]);
         }
 
-        // A unit or an item that no trigger names any longer loses its variable. A destructable goes by its mark.
-        var names = DeclaredThings(old);
+        // A thing that the triggers do not name any longer loses its variable. World Editor finds names in their text too.
+        var names = old.SetThings();
         var all = triggers == null
             ? names
-            : names.Where(name => UnitsPart.KindOf(name) == null).Union(triggers.Placed).ToHashSet(StringComparer.Ordinal);
+            : triggers.Placed.Concat(triggers.Uses.SelectMany(Script.ThingsIn)).ToHashSet(StringComparer.Ordinal);
         var otherNames = all.Except(names).Concat(names.Except(all)).ToList();
         var doodads = marks && (triggers != null || changed.Contains(MapDoodads.FileName))
-            ? now.Mark(was, triggers?.Placed ?? names, names)
+            ? now.Mark(was, all, names)
             : null;
         var notes = new List<Note>();
         var changes = new List<Change>();
@@ -148,7 +148,7 @@ public static partial class PlacedScript
         var files = new PlacedFiles(sources);
         var script = new Script(text, files.Lua);
         var have = part.Cut(script);
-        var written = part.Write(files, part.NamesIn(script, DeclaredThings(script)));
+        var written = part.Write(files, part.NamesIn(script, script.SetThings()));
         var difference = have.Difference(written);
         return (have.Any || written.Any, difference, difference == null && part.Put(script, written) ? script.ToString() : null);
     }
@@ -157,25 +157,11 @@ public static partial class PlacedScript
     [GeneratedRegex(@"(?<!\w)(?:gg_(?:rct|cam|rg|dest)_\w+|(?:ItemTable|Doodad)\d+_DropItems)")]
     private static partial Regex Taken();
 
-    [GeneratedRegex(@"^\s*(?:unit|item|destructable)\s+(gg_(?:unit|item|dest)_.{4}_\d{4,})\s*=\s*null\s*$")]
-    private static partial Regex JassThing();
-
-    [GeneratedRegex(@"^(gg_(?:unit|item|dest)_.{4}_\d{4,}) = nil$")]
-    private static partial Regex LuaThing();
-
     // A native that makes a unit or an item, with its type and place.
     [GeneratedRegex(@"\((?:p, )?\s*(?:FourCC\(""|')(?<id>.{4})(?:""\)|'), (?<x>-?\d+(?:\.\d+)?), (?<y>-?\d+(?:\.\d+)?)")]
     private static partial Regex Made();
 
     private static Note NotOurs(PlacedPart part) => new(part, Texts.Get("script.partCut", ("part", part.Title)));
-
-    // The placed things the script has variables for.
-    private static HashSet<string> DeclaredThings(Script script) => script.Lines
-        .Take(script.GlobalsEnd)
-        .Select(line => (script.Lua ? LuaThing() : JassThing()).Match(line))
-        .Where(match => match.Success)
-        .Select(match => match.Groups[1].Value)
-        .ToHashSet(StringComparer.Ordinal);
 
     // The script with the changes in it. One that cannot be put in is left out, and so is one that would leave the script
     // using a name nothing declares.
@@ -249,19 +235,18 @@ public static partial class PlacedScript
 
     private static bool Has(IEnumerable<string> lines, string name) => lines.Any(line => TakenIn(line).Contains(name));
 
-    // Puts the triggers' code in, with a variable for each placed thing the triggers name: World Editor makes one only for
-    // those. The part for the units and items has set theirs where they are made; where the script's is not World Editor's,
-    // each is set in the line that makes it, or in one after that. Gives why the code cannot go in.
+    // Puts the triggers' code in, with a variable for each placed thing they name: World Editor makes one only for those. The
+    // part for the units and items has set theirs where they are made; where the script's is not World Editor's, each is set
+    // in the line that makes it, or in one after that. Gives why the code cannot go in. The user's text may name what the map
+    // does not have, as in a comment.
     private static string? Put(Script script, TriggerCode triggers, PlacedFiles files, IReadOnlySet<string> all)
     {
-        foreach (var name in triggers.Placed.Except(DeclaredThings(script)).Order(StringComparer.Ordinal).ToList())
+        var (set, declared) = (script.SetThings(), script.DeclaredThings());
+        foreach (var name in all.Order(StringComparer.Ordinal))
         {
-            var kind = UnitsPart.KindOf(name);
-            if (kind == null || !(IsSet(script, name) || SetWhereMade(script, name, files))
-                || !script.AddVariable(
-                    kind,
-                    ScriptLines.Variables(files, kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
-                    Before(name, files, all)))
+            var made = (set.Contains(name) || SetWhereMade(script, name, files))
+                && (declared.Contains(name) || Declare(script, name, files, all));
+            if (!made && triggers.Placed.Contains(name))
             {
                 return Texts.Get("script.notMade", ("name", name));
             }
@@ -272,11 +257,11 @@ public static partial class PlacedScript
             return Texts.Get("script.triggersCut");
         }
 
-        foreach (var kind in new[] { UnitsPart.UnitKind, UnitsPart.ItemKind })
+        foreach (var kind in new[] { UnitsPart.UnitKind, UnitsPart.ItemKind, DestructablesPart.DestructableKind })
         {
-            var declared = script.Variables(kind).Select(at => script.Lines[at]).ToList();
-            var kept = declared.FindAll(line => all.Contains(Script.NameIn(line)) || script.Uses(Script.NameIn(line)));
-            if (kept.Count < declared.Count)
+            var variables = script.Variables(kind).Select(at => script.Lines[at]).ToList();
+            var kept = variables.FindAll(line => triggers.Named.Contains(Script.NameIn(line)) || script.Uses(Script.NameIn(line)));
+            if (kept.Count < variables.Count)
             {
                 script.PutVariables(kind, kept);
             }
@@ -285,16 +270,15 @@ public static partial class PlacedScript
         return null;
     }
 
-    private static bool IsSet(Script script, string name) => script.Lines.Exists(line =>
-        line.TrimStart().StartsWith(script.Lua ? $"{name} = " : $"set {name} = ", StringComparison.Ordinal)
-        && !line.EndsWith(" = nil", StringComparison.Ordinal));
-
-    // The variables come in the order of the file.
-    private static HashSet<string> Before(string name, PlacedFiles files, IReadOnlySet<string> all) => files.Units
-        .Select(UnitsPart.NameOf)
-        .TakeWhile(each => each != name)
-        .Where(all.Contains)
-        .ToHashSet(StringComparer.Ordinal);
+    // Puts a unit's or an item's variable among the globals, in the order of the file.
+    private static bool Declare(Script script, string name, PlacedFiles files, IReadOnlySet<string> all)
+    {
+        var before = files.Units.Select(UnitsPart.NameOf).TakeWhile(each => each != name).Where(all.Contains);
+        return UnitsPart.KindOf(name) is { } kind && script.AddVariable(
+            kind,
+            ScriptLines.Variables(files, kind == UnitsPart.UnitKind ? "unit" : "item", [name])[0],
+            before.ToHashSet(StringComparer.Ordinal));
+    }
 
     // Finds the line that makes a placed unit or item, by its type and place, and sets the thing's variable there.
     private static bool SetWhereMade(Script script, string name, PlacedFiles files)

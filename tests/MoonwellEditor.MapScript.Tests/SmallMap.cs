@@ -96,11 +96,17 @@ internal static class SmallMap
         return reader.ReadMapDoodads().Doodads.Select(ScriptMade.Is);
     }
 
-    /// <summary>A script after a save that changes one of the map's files.</summary>
-    public static ScriptChange Save(string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null)
+    /// <summary>
+    /// A script after a save that changes one of the map's files. <paramref name="fields"/> has what the game's data says of
+    /// objects, as "id field value".
+    /// </summary>
+    public static ScriptChange Save(
+        string script, string file, byte[] before, byte[] after, TriggerCode? triggers = null, params string[] fields)
     {
+        string? Field(string id, string field) =>
+            fields.FirstOrDefault(each => each.StartsWith($"{id} {field} ", StringComparison.Ordinal))?.Split(' ', 3)[2];
         ScriptSources Files(byte[] bytes) =>
-            new(name => name == file ? bytes : Store.Read(name), (_, _) => null, _ => false, id => id == "LTlt");
+            new(name => name == file ? bytes : Store.Read(name), Field, _ => false, id => id == "LTlt");
 
         return PlacedScript.Write(
             script, Files(before), Files(after), before == after ? new HashSet<string>() : new HashSet<string> { file }, triggers);
@@ -120,6 +126,7 @@ internal static class SmallMap
         ],
         Starts: true,
         RunsAtStart: false,
+        names.ToHashSet(StringComparer.Ordinal),
         names.ToHashSet(StringComparer.Ordinal));
 
     private static byte[] With<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)

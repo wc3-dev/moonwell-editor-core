@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.MapScript.Tests;
 
@@ -12,7 +13,7 @@ public sealed class PlacedScriptTests
     [InlineData(MapRegions.FileName, "gg_rct_Region_000 = nil\r\n", "CreateRegions", "CreateRegions")]
     [InlineData(MapCameras.FileName, "gg_cam_Camera_000 = nil\r\n", "CreateCameras", "CreateCameras")]
     [InlineData(MapUnits.FileName, "", "CreateUnitsForPlayer0 CreatePlayerBuildings CreatePlayerUnits CreateAllUnits", "CreateAllUnits")]
-    [InlineData(MapDoodads.FileName, "gg_dest_LTlt_0000 = nil\r\n", "Doodad000000_DropItems CreateAllDestructables", "CreateAllDestructables")]
+    [InlineData(MapDoodads.FileName, "", "Doodad000000_DropItems CreateAllDestructables", "CreateAllDestructables")]
     public void A_maps_first_thing_gets_its_functions_in_World_Editors_order(string file, string globals, string made, string call)
     {
         var written = PlaceFirst(file);
@@ -22,6 +23,60 @@ public sealed class PlacedScriptTests
         Assert.Equal(
             $"InitGlobals {made} InitCustomPlayerSlots InitCustomTeams main config",
             string.Join(" ", Regex.Matches(written, @"(?m)^function (\w+)\(").Select(match => match.Groups[1].Value)));
+    }
+
+    // Seen in the scripts of the game's campaigns.
+    [Fact]
+    public void Units_with_rules_of_their_own_are_made_as_World_Editor_makes_them()
+    {
+        var units = SmallMap.Units(units =>
+        {
+            units.AddRange(
+            [
+                SmallMap.NewUnit("ugol", 0), SmallMap.NewUnit("etol", 1), SmallMap.NewUnit("ngni", 2), SmallMap.NewUnit("Hvsh", 3),
+            ]);
+            units[^4].GoldAmount = 12500;
+            units[^3].OwnerId = 0x10000; // uprooted
+            units[^2].OwnerId = 24;
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "ANms".FromRawcode() });
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "AUds".FromRawcode(), HeroAbilityLevel = 1 });
+        });
+
+        var script = SmallMap.Save(
+            SmallMap.Script,
+            MapUnits.FileName,
+            SmallMap.File(MapUnits.FileName),
+            units,
+            null,
+            "ugol ubdg 1",
+            "etol ubdg 1",
+            "ngni ubdg 1",
+            "ANms aher 1",
+            "ANms aorf manashieldoff",
+            "AUds aher 0").Text!;
+
+        Assert.Equal(
+            """
+            function CreateBuildingsForPlayer0()
+            u = CreateBlightedGoldmine(p, 0.0, 0.0, 0.000)
+            SetResourceAmount(u, 12500)
+            u = BlzCreateUnitWithSkin(p, FourCC("etol"), 0.0, 0.0, 0.000, FourCC("etol"))
+            IssueImmediateOrder(u, "unroot")
+            function CreateUnitsForPlayer0()
+            u = BlzCreateUnitWithSkin(p, FourCC("Hvsh"), 0.0, 0.0, 0.000, FourCC("Hvsh"))
+            function CreateNeutralHostileBuildings()
+            u = BlzCreateUnitWithSkin(p, FourCC("ngni"), 0.0, 0.0, 0.000, FourCC("ngni"))
+            function CreatePlayerBuildings()
+            CreateBuildingsForPlayer0()
+            function CreatePlayerUnits()
+            CreateUnitsForPlayer0()
+            function CreateAllUnits()
+            CreateNeutralHostileBuildings()
+            CreatePlayerBuildings()
+            CreatePlayerUnits()
+            """.ReplaceLineEndings("\r\n"),
+            string.Join("\r\n", Regex.Match(script, "(?s)function Create.*(?=function InitCustomPlayerSlots)").Value
+                .Split("\r\n").Where(line => line.Length > 0 && line != "end" && !line.StartsWith("local ", StringComparison.Ordinal))));
     }
 
     // Its variable is the script's only one, so the script has none while the part is written again.
@@ -175,6 +230,42 @@ public sealed class PlacedScriptTests
             SmallMap.Save(placed, MapUnits.FileName, file, file, SmallMap.Code()).Text,
             SmallMap.Save(named, MapUnits.FileName, file, file, SmallMap.Code()).Text);
         Assert.Contains("gg_unit_hpea_0000 = nil\r\n", SmallMap.Save(used, MapUnits.FileName, file, file, SmallMap.Code()).Text);
+    }
+
+    [Fact]
+    public void A_unit_that_only_the_users_text_names_has_a_variable()
+    {
+        var file = SmallMap.First(MapUnits.FileName);
+        var code = SmallMap.Code() with { Header = ["boss = gg_unit_hpea_0000", "-- gg_unit_hfoo_0009 is gone"] };
+
+        var change = SmallMap.Save(PlaceFirst(MapUnits.FileName), MapUnits.FileName, file, file, code);
+
+        Assert.Empty(change.Notes);
+        Assert.StartsWith("gg_trg_Kill = nil\r\ngg_unit_hpea_0000 = nil\r\nfunction InitGlobals()", change.Text);
+        Assert.Contains("\r\ngg_unit_hpea_0000 = BlzCreateUnitWithSkin(", change.Text);
+        Assert.Null(SmallMap.Save(change.Text!, MapUnits.FileName, file, file, code).Text);
+    }
+
+    // World Editor declares a variable for it and never sets it.
+    [Theory]
+    [InlineData(MapUnits.FileName, "gg_unit_hpea_0000")]
+    [InlineData(MapDoodads.FileName, "gg_dest_LTlt_0000")]
+    public void A_thing_that_only_something_switched_off_names_is_no_trouble_to_a_later_save(string file, string name)
+    {
+        var (first, code) = (SmallMap.First(file), SmallMap.Code() with { Named = new HashSet<string> { name } });
+        var script = name + " = nil\r\n" + SmallMap.Save(PlaceFirst(file), file, first, first, code).Text;
+        var changed = file == MapUnits.FileName
+            ? SmallMap.Units(units => units.AddRange([SmallMap.NewUnit("hpea", 0), SmallMap.NewUnit("hfoo", 1)]))
+            : SmallMap.Doodads(doodads => doodads.AddRange(
+                [SmallMap.NewDestructable("LTlt", 0, "ratf"), SmallMap.NewDestructable("LTlt", 1, "phea")]));
+
+        Assert.Null(SmallMap.Save(script, file, first, first, code).Text);
+        var change = SmallMap.Save(script, file, first, changed, code);
+
+        Assert.Empty(change.Notes);
+        Assert.Contains(file == MapUnits.FileName ? "FourCC(\"hfoo\")" : "function Doodad000001_DropItems()", change.Text);
+        Assert.DoesNotContain(name + " = BlzCreate", change.Text);
+        Assert.DoesNotContain(name, SmallMap.Save(script, file, first, first, SmallMap.Code()).Text);
     }
 
     [Fact]

@@ -132,6 +132,49 @@ public sealed partial class TriggerScriptTests
 
         Assert.Null(problem);
         Assert.Equal(["gg_item_ratf_0004", "gg_unit_hfoo_0001"], code!.Placed.Order());
+        Assert.Equal(["gg_item_ratf_0003", "gg_item_ratf_0004", "gg_unit_hfoo_0001", "gg_unit_hfoo_0002"], code.Named.Order());
+    }
+
+    // The game's campaigns have some 1,400 of these.
+    [InstallFact]
+    public void A_comment_from_before_World_Editor_1_32_has_a_variable_and_no_functions()
+    {
+        var trial = new Trial();
+        var (first, second) = (Comment(), Comment());
+        var trigger = Trigger(trial, "DisableTrigger");
+
+        var written = Written(trial);
+
+        Assert.Equal(TriggerItemKind.Comment, trial.View(first).Kind);
+        Assert.Equal(TriggerItemKind.Comment, trial.Triggers.Tree.Single(item => item.Id == second).Kind);
+        Assert.Single(Regex.Matches(written, @"(?m)^\s*trigger\s+gg_trg______Intro_____u\s*= null$"));
+        Assert.DoesNotContain("Trig______Intro", written);
+        Assert.DoesNotContain(trial.Choices(trigger, "0/p0").Variables, choice => choice.Value.Contains("Intro", StringComparison.Ordinal));
+
+        // A trigger may have the name too, and what uses that is no use of the comment.
+        trial.Edit(edits => edits.Rename(trigger, "---- Intro ----"));
+        trial.Set(trigger, "0/p0", ParameterKind.Variable, "gg_trg______Intro_____u");
+        trial.Edit(edits => edits.Delete(first));
+        trial.Edit(edits => edits.Rename(second, "Other"));
+        Assert.Equal("gg_trg______Intro_____u", trial.Parameters(trigger)[0].Value);
+
+        int Comment()
+        {
+            var id = trial.Add(TriggerItemKind.Trigger);
+            var state = trial.Triggers.State;
+            trial.Triggers.State = state with
+            {
+                Items =
+                [
+                    .. state.Items.Select(item => item.Id != id ? item : new TriggerDefinition
+                    {
+                        Id = id, ParentId = item.ParentId, Name = "---- Intro ----", Description = "",
+                        IsComment = true, IsEnabled = true, IsInitiallyOn = true,
+                    }),
+                ],
+            };
+            return id;
+        }
     }
 
     [InstallTheory]

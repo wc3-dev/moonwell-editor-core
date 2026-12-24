@@ -303,7 +303,7 @@ public sealed class EditorCoreTests
         Assert.Equal("", Text(report, "note"));
         var script = Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.lua")!);
         Assert.Contains("ShowUnitShow(GetTriggerUnit())", script);
-        Assert.Contains("gg_trg_Caf__ = CreateTrigger()", script);
+        Assert.Contains("gg_trg_Caf__u = CreateTrigger()", script);
 
         var catalog = await page.Ask("triggers.catalog");
         Assert.InRange(catalog.GetProperty("functions").GetArrayLength(), 500, 2000);
