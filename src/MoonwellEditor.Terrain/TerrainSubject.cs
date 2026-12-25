@@ -28,8 +28,9 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Do<StrokeArgs>("stroke", args => Terrain.Strokes.Go(args)),
         Command.Of("players", () => Terrain.Players()),
         Command.Of<PlaceTypeArgs, PlaceType>("placeType", args => Terrain.PlaceType(args)),
-        Command.Of<PlaceArgs, IReadOnlyList<int>>("place", args => Terrain.Do(edit => ThingEdits.Place(edit, args))),
-        Command.Do<MoveArgs>("move", args => Terrain.Do(edit => ThingEdits.Move(edit, args.Things))),
+        Command.Of<PlaceArgs, IReadOnlyList<int>>("place", args => 
+            Terrain.Do(edit => ThingEdits.Place(edit, args), args.Trail is { } trail ? (typeof(ThingEdits), trail) : null)),
+        Command.Do<MoveArgs>("move", args => Terrain.Do(edit => ThingEdits.Move(edit, args))),
         Command.Do<TurnArgs>("turn", args => Terrain.Do(edit => ThingEdits.Turn(edit, args))),
         Command.Do<ArrangeArgs>("arrange", args => Terrain.Do(edit => ThingEdits.Arrange(edit, args))),
         Command.Do<ResizeArgs>("resize", args => Terrain.Do(edit => ThingEdits.Resize(edit, args))),

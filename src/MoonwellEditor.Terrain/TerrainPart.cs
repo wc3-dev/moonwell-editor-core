@@ -112,10 +112,10 @@ public sealed class TerrainPart : IMapPart
 
     /// <summary>Makes an edit that gives something back.</summary>
     /// <inheritdoc cref="Do(Action{TerrainEdit}, object?)"/>
-    internal T Do<T>(Func<TerrainEdit, T> make)
+    internal T Do<T>(Func<TerrainEdit, T> make, object? joins = null)
     {
         var made = default(T);
-        Do(edit => { made = make(edit); });
+        Do(edit => { made = make(edit); }, joins);
         return made!;
     }
 

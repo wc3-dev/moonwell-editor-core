@@ -146,11 +146,7 @@ public sealed class OpenMap
 
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
-        var save = new SaveFiles(_files);
-        foreach (var part in Parts)
-        {
-            part.Write(save);
-        }
+        var save = ToSave();
 
         SaveReport report;
         try
@@ -177,6 +173,12 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
+    /// its edits stay unsaved.
+    /// </summary>
+    public IReadOnlyList<(string Name, byte[] Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
+
+    /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
     /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27).
     /// </summary>
@@ -185,6 +187,17 @@ public sealed class OpenMap
         var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
         var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
         return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
+    }
+
+    private SaveFiles ToSave()
+    {
+        var save = new SaveFiles(_files);
+        foreach (var part in Parts)
+        {
+            part.Write(save);
+        }
+
+        return save;
     }
 
     private int ChangesOf(IMapPart part)

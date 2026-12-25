@@ -421,15 +421,15 @@ public sealed class EditorCoreTests
         using var page = new Page(Page.OfInstall);
         await page.Core.Start();
         await page.Ask("map.open", new { path = files.Map });
-        async Task<string> Place(string kind, string typeId)
+        async Task<string> Place(string kind, string typeId, int x)
         {
-            var spots = new[] { new { x = 0, y = 0 } };
+            var spots = new[] { new { x, y = 0 } };
             var numbers = await page.Ask("terrain.place", new { kind, typeId, owner = 0, spots });
             return Text(await page.Ask("terrain.properties", new { number = numbers[0].GetInt32() }), "ref")!;
         }
 
-        var unit = await Place("unit", "hfoo");
-        var tree = await Place("destructable", "LTlt");
+        var unit = await Place("unit", "hfoo", 0);
+        var tree = await Place("destructable", "LTlt", 256);
         await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 64, top = 64, name = "Drawn Here" });
         await page.Ask("terrain.setCamera", new { x = 0, y = 0, name = "Looks Here" });
         var parent = (await page.Ask("triggers.tree")).GetProperty("items")[0].GetProperty("id").GetInt32();
@@ -548,7 +548,7 @@ public sealed class EditorCoreTests
         var subjects = page.Core.Subjects;
 
         Assert.Equal(
-            ["settings", "window", "gameData", "assets", "map", "objects", "terrain", "triggers", "terminal"],
+            ["settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "triggers", "terminal"],
             subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
