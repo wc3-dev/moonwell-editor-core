@@ -22,13 +22,7 @@ internal static class Properties
             kind,
             id,
             state.LooksIn(Files.Game.GraphicsMode.Sd).Find(kind.ObjectKind(), id)?.Name ?? PlacedThings.RandomName(id) ?? id,
-            kind switch
-            {
-                ThingKind.Unit => TriggerNames.Unit(id, thing.CreationNumber),
-                ThingKind.Item => TriggerNames.Item(id, thing.CreationNumber),
-                ThingKind.Destructable => TriggerNames.Destructable(id, thing.CreationNumber),
-                _ => null,
-            },
+            types.ScriptNameOf(thing),
             thing.Position.X,
             thing.Position.Y,
             thing.Position.Z,
@@ -64,7 +58,8 @@ internal static class Properties
 
     /// <summary>Gives things other properties.</summary>
     /// <exception cref="RefusedException">
-    /// <see cref="TerrainError.NoType"/>: the map has no such item table or random group, or something is no id.
+    /// <see cref="TerrainError.NoType"/>: the map has no such item table or random group, or something is no id;
+    /// <see cref="TerrainError.TerrainFile"/>: a thing's file has no room for a skin.
     /// </exception>
     public static void Set(TerrainEdit edit, SetPropertiesArgs args)
     {
@@ -97,7 +92,15 @@ internal static class Properties
                 edit, thing, new Vector2(values.X ?? thing.Position.X, values.Y ?? thing.Position.Y));
         }
 
-        thing.SkinId = values.Skin is { } skin ? Chances.IdOf(skin.Length == 0 ? id : skin) : thing.SkinId;
+        if (values.Skin is { } skin)
+        {
+            thing.SkinId = Chances.IdOf(skin.Length == 0 ? id : skin);
+            if (thing.SkinId != thing.TypeId && !edit.State.KeepsSkin(thing))
+            {
+                throw new RefusedException(TerrainError.TerrainFile, Files.Texts.Get("terrain.noSkins"));
+            }
+        }
+
         SetDrops(thing, kind is ThingKind.Unit or ThingKind.Destructable, values);
         if (thing is DoodadData doodad)
         {
@@ -232,7 +235,7 @@ internal static class Properties
         if (values.Abilities is { } abilities)
         {
             unit.AbilityData.Clear();
-            unit.AbilityData.AddRange(abilities.Select(ability => new ModifiedAbilityData
+            unit.AbilityData.AddRange(abilities.Where(ability => ability.Id.Length > 0).Select(ability => new ModifiedAbilityData
             {
                 AbilityId = Chances.IdOf(ability.Id),
                 IsAutocastActive = ability.Autocast,

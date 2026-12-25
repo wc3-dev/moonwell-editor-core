@@ -137,7 +137,9 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             Dead: dead,
             Roll: placed.Roll,
             Pitch: placed.Pitch,
-            Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY));
+            Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY),
+            Scale: placed.Scale.X,
+            FileFacing: facing == placed.Rotation ? null : placed.Rotation);
     }
 
     private PlacedThing Of(UnitData placed, int number)

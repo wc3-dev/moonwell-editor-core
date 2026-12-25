@@ -11,7 +11,9 @@ namespace MoonwellEditor.MapScript;
 
 /// <summary>What a save does to a script.</summary>
 /// <param name="Text">The script; null when it stays as it is.</param>
-/// <param name="Notes">For the user: why a part that should have changed was left as it is.</param>
+/// <param name="Notes">
+/// For the user: why a part that should have changed was left as it is, and what the script uses that is gone.
+/// </param>
 /// <param name="Doodads">
 /// The map's <c>war3map.doo</c> when it has to change for the script: with a mark on each destructable the script makes now
 /// (<see cref="ScriptMade"/>). Null when it stays as it is saved.
@@ -41,6 +43,9 @@ public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes, byt
 /// </remarks>
 public static partial class PlacedScript
 {
+    // How many names a note has.
+    private const int Most = 3;
+
     /// <summary>
     /// The object files the parts take values from: units and their abilities, items and destructables. The script has a unit's
     /// team colour, for one, so it changes with that.
@@ -98,10 +103,11 @@ public static partial class PlacedScript
             };
         }
 
-        // A thing that the triggers do not name any longer loses its variable.
+        // A thing that the triggers do not name any longer loses its variable. One that those in the script name has it set
+        // again once it is back on the map, as after an undo.
         var names = old.SetThings();
-        var all = triggers == null
-            ? names
+        HashSet<string> all = triggers == null
+            ? [.. names, .. old.DeclaredThings().Intersect(old.UsedThings())]
             : [.. triggers.Placed, .. triggers.InTexts, .. TriggerNames.PlacedIn(triggers.Uses(now.Lua))];
         var otherNames = all.Except(names).Concat(names.Except(all)).ToList();
         var doodads = marks && (triggers != null || changed.Contains(MapDoodads.FileName))
@@ -166,7 +172,7 @@ public static partial class PlacedScript
 
         return new ScriptChange(
             result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(),
-            [.. notes.Select(note => note.Text), .. triggers?.Notes ?? []],
+            [.. notes.Select(note => note.Text), .. Lost(names.Intersect(all), result), .. triggers?.Notes ?? []],
             doodads)
         {
             Behind = [.. notes.Select(note => note.Part.Title)],
@@ -195,6 +201,17 @@ public static partial class PlacedScript
     // A native that makes a unit or an item, with its type and place, in a line without spaces.
     [GeneratedRegex(@"\((?:p,)?(?:FourCC\(""|')(?<id>.{4})(?:""\)|'),(?<x>-?\d+(?:\.\d+)?),(?<y>-?\d+(?:\.\d+)?)")]
     private static partial Regex Made();
+
+    // What the user hears of the units and items that a save took out of the script, when code in it still uses them: that then
+    // does nothing. A destructable's part stays as it was.
+    private static IEnumerable<string> Lost(IEnumerable<string> had, Script script)
+    {
+        var lost = had.Except(script.SetThings()).Intersect(script.UsedThings()).Order(StringComparer.Ordinal).ToList();
+        return lost.Count == 0 ? [] :
+        [
+            Texts.Get("script.thingsLost", ("names", string.Join(", ", lost.Take(Most)) + (lost.Count > Most ? ", …" : ""))),
+        ];
+    }
 
     private static Note NotOurs(PlacedPart part) => new(part, Texts.Get("script.partCut", ("part", part.Title)));
 

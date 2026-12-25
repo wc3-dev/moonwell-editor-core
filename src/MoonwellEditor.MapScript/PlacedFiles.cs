@@ -49,7 +49,7 @@ internal sealed class PlacedFiles
         _info = Parsed(MapInfo.FileName, reader => reader.ReadMapInfo());
         _units = Parsed(MapUnits.FileName, reader => reader.ReadMapUnits());
         _regions = Parsed(MapRegions.FileName, reader => reader.ReadMapRegions());
-        _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
+        _cameras = Parsed(MapCameras.FileName, reader => CamerasFile.Read(reader, _info.Value));
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());

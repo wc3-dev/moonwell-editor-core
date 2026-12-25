@@ -180,6 +180,20 @@ public sealed class EditorCoreTests
         await page.Ask("map.open", new { path = files.Map });
     }
 
+    // The contract has only the codes that a subject lists, also those another subject refuses it with (Page.Refused looks).
+    [Fact]
+    public async Task Without_a_map_or_the_games_data_a_command_is_refused_with_a_code_its_subject_lists()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page();
+
+        Assert.Equal("noMap", await page.Refused("objects.tree", new { kind = "unit" }));
+        Assert.Equal("noMap", await page.Refused("terrain.sounds"));
+        Assert.Equal("noMap", await page.Refused("triggers.tree"));
+        Assert.Equal("gameDataMissing", await page.Refused("triggers.catalog"));
+        Assert.Equal("gameDataMissing", await page.Refused("map.open", new { path = files.Map }));
+    }
+
     [Fact]
     public async Task A_folder_without_the_game_says_so_and_another_can_be_chosen()
     {

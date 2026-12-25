@@ -27,6 +27,25 @@ public sealed class OldMapsTests
         Assert.Contains("BlzCreateUnitWithSkin(p, FourCC(\"hfoo\")", map.Script);
     }
 
+    [Theory]
+    [InlineData(Last12, First24)]
+    [InlineData(First24, Last12)]
+    public async Task A_creep_stays_one_in_a_map_from_the_other_side_of_1_29(EditorVersion from, EditorVersion to)
+    {
+        using var map = await ScriptedMap.Open();
+        await map.SavedBy(from);
+        await map.Place("hfoo", 24);
+        Assert.Equal("", await map.Save());
+        await map.Reopen();
+        var things = (await map.Page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray();
+        await map.Copy(things.Single(thing => thing.GetProperty("typeId").GetString() == "hfoo").GetProperty("number").GetInt32());
+        await map.SavedBy(to);
+
+        var pasted = await map.Paste();
+
+        Assert.Equal(24, (await map.Properties(pasted)).GetProperty("owner").GetInt32());
+    }
+
     // In the file of such a map, 12 to 15 are the neutral players.
     [Theory]
     [InlineData(12)]

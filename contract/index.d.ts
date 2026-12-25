@@ -85,7 +85,7 @@ export type Bridge = {
       changed: MapState;
     };
     files: Record<never, never>;
-    errors: MapError | DialogError;
+    errors: MapError | DialogError | GameDataError;
   };
   /** The open map's objects, of the seven kinds. */
   objects: {
@@ -102,7 +102,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
-    errors: ObjectsError;
+    errors: ObjectsError | MapError;
   };
   /** The open map's terrain and the things placed on it: how the map view draws them, and what the user does to them. */
   terrain: {
@@ -153,7 +153,7 @@ export type Bridge = {
       ground: GroundArgs;
       pathing: Record<string, never>;
     };
-    errors: TerrainError;
+    errors: TerrainError | MapError;
   };
   /** The open map's triggers. */
   triggers: {
@@ -188,7 +188,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
-    errors: TriggersError;
+    errors: TriggersError | MapError | GameDataError;
   };
   /** The shells of the terminal (mdlsvensson, 2026-11-01). Their messages have a line of their own: what is typed must not wait for a slow save. */
   terminal: {
@@ -845,7 +845,9 @@ export type FunctionPlace = {
 
 /** A function in a trigger. */
 export type FunctionView = {
-  /** Where it is in the trigger, for the messages about it. */
+  /** Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new. */
+  id: number;
+  /** Where it is in the trigger now, for the messages about it. */
   path: string;
   /** Its name in the game's list. */
   name: string;
@@ -1481,6 +1483,10 @@ export type PlacedThing = {
   under: GroundPicture | null;
   /** How far its selection circle is across; 0 for one the size of its model. */
   circle: number;
+  /** The scale along x that the map has for a doodad or a destructable, of which its type can make another ScaleX. */
+  scale: number;
+  /** The facing that the map has for a doodad or a destructable which faces another way, in radians: its type's own, or the nearest quarter. Null for all others. */
+  fileFacing: number | null;
 };
 
 /** One of the map's random groups: the game picks one line for all the things placed from it. */
@@ -1559,7 +1565,7 @@ export type RenameItemArgs = {
   name: string;
 };
 
-/** A type to put in the place of another. */
+/** A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it. */
 export type ReplaceThingsArgs = {
   /** What both are. */
   kind: ThingKind;
@@ -1757,7 +1763,7 @@ export type SetCameraArgs = {
   localYaw?: number | null;
   /** How far it is rolled besides, in degrees. */
   localRoll?: number | null;
-  /** Its name. The triggers and the script that use it do not follow. */
+  /** Its name. The triggers that use it follow; code that the user wrote as text does not. */
   name?: string | null;
 };
 
@@ -1851,7 +1857,7 @@ export type SetRegionArgs = {
   right?: number | null;
   /** Its top edge. */
   top?: number | null;
-  /** Its name. The triggers and the script that use it do not follow. */
+  /** Its name. The triggers that use it follow; code that the user wrote as text does not. */
   name?: string | null;
   /** Its colour in the editor, 0xRRGGBB. */
   color?: number | null;
@@ -2185,9 +2191,9 @@ export type ThingValues = {
   items?: HeldItem[] | null;
   /** The abilities a unit has another way than its type does. */
   abilities?: HeldAbility[] | null;
-  /** The number of the map's item table it drops from, instead of its own drops. */
+  /** The number of the map's item table a unit or destructable drops from, instead of its own drops. */
   dropTable?: number | null;
-  /** What it drops. */
+  /** What a unit or destructable drops. No other thing is given any. */
   drops?: DropSet[] | null;
   /** What one picked by chance turns into. */
   random?: RandomPick | null;

@@ -1,6 +1,7 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Extensions;
@@ -25,6 +26,19 @@ internal sealed class ThingTypes(TypeLooks looks)
         UnitData unit when unit.IsItem() => ThingKind.Item,
         _ => ThingKind.Unit,
     };
+
+    /// <summary>The name of a placed thing in the script; null for a doodad or a start location, which have none.</summary>
+    public string? ScriptNameOf(WidgetData thing)
+    {
+        var id = thing.TypeId.ToRawcode();
+        return KindOf(thing) switch
+        {
+            ThingKind.Unit => TriggerNames.Unit(id, thing.CreationNumber),
+            ThingKind.Item => TriggerNames.Item(id, thing.CreationNumber),
+            ThingKind.Destructable => TriggerNames.Destructable(id, thing.CreationNumber),
+            _ => null,
+        };
+    }
 
     /// <summary>Whether a thing is of a type of doodad that the map or the game has.</summary>
     public bool IsDoodad(WidgetData thing) =>

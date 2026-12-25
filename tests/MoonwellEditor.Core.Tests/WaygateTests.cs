@@ -28,6 +28,38 @@ public sealed class WaygateTests
         Assert.Equal(0, await LeadsTo(map, gate));
     }
 
+    // In both, the other map's first region has the number of the one that the waygate leads to.
+    [Theory]
+    [InlineData("Shop", 0, -1)]
+    [InlineData("There", 1024, -1)]
+    [InlineData("There", 0, 0)]
+    public async Task A_waygate_pasted_into_another_map_leads_to_no_other_region_of_that_number(string name, int at, int leadsTo)
+    {
+        using var map = await ScriptedMap.Open();
+        await Region(map, "There", 0);
+        await map.Copy(await Gate(map));
+        await map.Reopen(); // without all that
+        await Region(map, name, at);
+
+        var pasted = await map.Paste();
+
+        Assert.Equal(leadsTo, await LeadsTo(map, pasted));
+    }
+
+    [Fact]
+    public async Task A_waygate_pasted_into_its_own_map_leads_to_the_region_wherever_that_is_now()
+    {
+        using var map = await ScriptedMap.Open();
+        var there = await Region(map, "There", 0);
+        await map.Copy(await Gate(map));
+        await map.Page.Ask("terrain.setRegion", new { number = there, left = 512, bottom = 512, right = 640, top = 640, name = "Here" });
+
+        Assert.Equal(0, await LeadsTo(map, await map.Paste()));
+
+        await map.Page.Ask("terrain.removeMarks", new { regions = new[] { there }, cameras = Array.Empty<int>() });
+        Assert.Equal(-1, await LeadsTo(map, await map.Paste()));
+    }
+
     // As this editor saved one until 2026-12-25.
     [Fact]
     public async Task A_new_region_does_not_get_the_number_of_a_region_that_a_waygate_still_names()

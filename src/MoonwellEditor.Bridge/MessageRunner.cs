@@ -147,16 +147,20 @@ public sealed class MessageRunner : IDisposable
 
     private static string Run(Command command, JsonElement? id, JsonElement args)
     {
+        var ran = false;
         try
         {
-            return Write(new { id, ok = true, result = command.Run(args) });
+            var result = command.Run(args);
+            ran = true;
+            return Write(new { id, ok = true, result });
         }
         catch (RefusedException exception)
         {
             return Failed(id, exception.Code, exception.Message);
         }
-        catch (JsonException exception)
+        catch (JsonException exception) when (!ran)
         {
+            // Not for an answer that cannot be written: that is no mistake of the message.
             return Failed(id, MessageError.BadRequest, exception.Message);
         }
         catch (Exception exception)

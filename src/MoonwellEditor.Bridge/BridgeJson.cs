@@ -10,6 +10,9 @@ public static class BridgeJson
     /// <summary>For answers and events: names in camelCase, enums by name, and 0 for what is no number.</summary>
     public static JsonSerializerOptions Answers { get; } = new(JsonSerializerDefaults.Web)
     {
+        // A trigger's function that is in another one is four levels deeper. The 64 there are without this are too few for a text
+        // joined from 15 pieces.
+        MaxDepth = 1000,
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
         Converters = { new CamelCaseEnums(), new FiniteFloats() },
     };

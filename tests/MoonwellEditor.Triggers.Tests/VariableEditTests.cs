@@ -73,6 +73,44 @@ public sealed class VariableEditTests
         Assert.Equal(ParameterKind.None, trial.Parameters(trigger)[0].Kind);
     }
 
+    // The game tells of no change in an array.
+    [Fact]
+    public void An_event_waits_for_no_variable_that_becomes_an_array()
+    {
+        const string List = """
+            [TriggerTypes]
+            AnyGlobal=0,0,0,X
+            Null=0,0,0,X
+            VarAsString_Real=0,0,0,X,string
+            real=0,1,1,X
+            [TriggerEvents]
+            TriggerRegisterVariableEvent=0,VarAsString_Real
+            [TriggerActions]
+            SetVariable=0,AnyGlobal,Null
+            """;
+        var made = TriggerDocument.Read(_ => null, MadeCatalog.Of(List));
+        var variable = made.Edit(edits => edits.AddVariable(Real("Level"), 0));
+        var trigger = made.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        void Add(FunctionKind kind, string name, bool enabled = true) => made.Edit(edits =>
+        {
+            var path = edits.AddFunction(trigger, new FunctionPlace(), kind, name);
+            edits.SetParameter(trigger, path + "/p0", ParameterKind.Variable, "Level");
+            edits.EnableFunction(trigger, path, enabled);
+        });
+        IEnumerable<string> Named() => made.State.Live.OfType<TriggerDefinition>().Single().Functions
+            .Select(function => function.Parameters[0]).Select(parameter => parameter.Value + parameter.ArrayIndexer?.Value);
+        Add(FunctionKind.Event, "TriggerRegisterVariableEvent");
+        Add(FunctionKind.Event, "TriggerRegisterVariableEvent", enabled: false);
+        Add(FunctionKind.Action, "SetVariable");
+        var before = made.State;
+
+        made.Edit(edits => edits.SetVariable(variable, Real("Level", isArray: true)));
+
+        Assert.Equal(["", "", "Level0"], Named());
+        made.State = before;
+        Assert.Equal(["Level", "Level", "Level"], Named());
+    }
+
     // As in a map from a later game, or from a World Editor with types of its own.
     [Fact]
     public void A_variable_of_a_type_the_games_list_does_not_have_can_be_renamed()

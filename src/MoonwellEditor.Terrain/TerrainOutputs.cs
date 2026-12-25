@@ -123,7 +123,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             name,
             (writer, file) => writer.Write(file)),
         MapCameras.FileName => Bytes(
-            files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, true),
+            files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, files.LocalAngles),
             file => file.Cameras,
             state.Cameras.All.Values,
             name,

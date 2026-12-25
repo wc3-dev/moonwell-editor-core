@@ -1,6 +1,7 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using War3Net.Build.Audio;
@@ -31,7 +32,7 @@ public sealed class TerrainPart : IMapPart
         _state = new Lazy<TerrainState>(() =>
         {
             var objects = map.Part<ObjectsPart>();
-            return new TerrainState(_files.Value, game, objects, () => map.VersionOf(objects), ReadOnly);
+            return new TerrainState(_files.Value, game, objects, () => map.VersionOf(objects), ReadOnly, Sounds);
         });
         _outputs = new Lazy<TerrainOutputs>(() => new TerrainOutputs(_files.Value, _state.Value));
         Strokes = new Strokes(this);
@@ -100,6 +101,10 @@ public sealed class TerrainPart : IMapPart
                 {
                     Note(step);
                     edit.Did(() => Put(step, true), () => Put(step, false));
+                    if (Renamed(step) is { Count: > 0 } names)
+                    {
+                        _map.Renamed(edit, names);
+                    }
                 }
             },
             joins);
@@ -209,6 +214,31 @@ public sealed class TerrainPart : IMapPart
     {
         _outputs.Value.Changed(step);
         Log.Add(step);
+    }
+
+    // The names in the script of what a step renamed or gave another type, by those before. A name that something else on the map
+    // has too stays that one's.
+    private Dictionary<string, string> Renamed(TerrainStep step)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        Add(step.Regions.Values, State.Regions, region => TriggerNames.Region(region.Name));
+        Add(step.Cameras.Values, State.Cameras, camera => TriggerNames.Camera(camera.Name));
+        Add(step.Things.Values.Where(swap => swap.Before?.TypeId != swap.After?.TypeId), State.Things, State.Placing.ScriptNameOf);
+        return names;
+
+        void Add<T>(IEnumerable<Swap<T?>> changed, Numbered<T> all, Func<T, string?> nameOf)
+            where T : class
+        {
+            var renamed = changed.Where(swap => swap is ({ } before, { } after) && nameOf(before) != nameOf(after)).ToList();
+            var others = renamed.Count == 0 ? [] : all.All.Values.Select(nameOf).ToHashSet();
+            foreach (var (before, after) in renamed)
+            {
+                if (nameOf(before!) is { } was && nameOf(after!) is { } now && !others.Contains(was))
+                {
+                    names[was] = now;
+                }
+            }
+        }
     }
 
     private string? ReadOnly(string name) => _files.Value.Unreadable.GetValueOrDefault(name) ?? _map.Store.WriteProblem(name);

@@ -404,6 +404,40 @@ public sealed class PlacedScriptTests
         Assert.Contains("gg_snd_Wind, which it does not have", Assert.Single(change.Notes));
     }
 
+    // A game from before 1.31 does not know the local angles, and a file in its layout does not say so. All of these names are
+    // long enough to be read as angles.
+    [Theory]
+    [InlineData(MapInfoFormatVersion.v25, false)]
+    [InlineData(MapInfoFormatVersion.v28, true)]
+    public void A_camera_has_its_whole_name_in_the_script_and_the_fields_of_its_maps_layout(MapInfoFormatVersion layout, bool localAngles)
+    {
+        const string Jass = """
+            globals
+            endglobals
+
+            //***************************************************************************
+            //*
+            //*  Main Initialization
+            //*
+            //***************************************************************************
+
+            function main takes nothing returns nothing
+                call InitBlizzard(  )
+            endfunction
+
+            """;
+        var info = SmallMap.Info(info => (info.FormatVersion, info.ScriptLanguage) = (layout, ScriptLanguage.Jass));
+        var (none, one, other) = (SmallMap.Cameras(localAngles), SmallMap.Cameras(localAngles, "Intro Camera 01"), SmallMap.Cameras(localAngles, "Other Camera 01"));
+
+        var script = SmallMap.Save(Jass.ReplaceLineEndings("\r\n"), MapCameras.FileName, none, one, info: info).Text;
+        Assert.Contains("set gg_cam_Intro_Camera_01 = CreateCameraSetup(", script);
+        Assert.Equal(localAngles, script!.Contains("CAMERA_FIELD_LOCAL_PITCH", StringComparison.Ordinal));
+        var renamed = SmallMap.Save(script, MapCameras.FileName, one, other, info: info);
+
+        Assert.Empty(renamed.Notes);
+        Assert.Equal(script.Replace("gg_cam_Intro_Camera_01", "gg_cam_Other_Camera_01", StringComparison.Ordinal), renamed.Text);
+    }
+
     // On a new map the info file's place, which the script has, is not quite that of the start location unit.
     [Fact]
     public void A_start_location_is_where_the_info_file_has_it()
@@ -602,6 +636,61 @@ public sealed class PlacedScriptTests
             SmallMap.Save(placed, MapUnits.FileName, file, file, SmallMap.Code()).Text,
             SmallMap.Save(named, MapUnits.FileName, file, file, SmallMap.Code()).Text);
         Assert.Contains("gg_unit_hpea_0000 = nil\r\n", SmallMap.Save(used, MapUnits.FileName, file, file, SmallMap.Code()).Text);
+    }
+
+    // An undo after a save brings back what a trigger names.
+    [Fact]
+    public void A_unit_and_an_item_that_are_back_are_made_into_their_variables_again()
+    {
+        var without = SmallMap.File(MapUnits.FileName);
+        var with = SmallMap.Units(units => units.AddRange(
+            [SmallMap.NewUnit("hfoo", 2, 300, 400), SmallMap.NewUnit("ratf", 3, 500, 600, item: true)]));
+        var code = SmallMap.Code("gg_unit_hfoo_0002", "gg_item_ratf_0003");
+        var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, without, with, code).Text!;
+
+        var gone = SmallMap.Save(script, MapUnits.FileName, with, without);
+
+        Assert.Equal([Texts.Get("script.thingsLost", ("names", "gg_item_ratf_0003, gg_unit_hfoo_0002"))], gone.Notes);
+        Assert.DoesNotContain("CreateAll", gone.Text);
+
+        // It is said once.
+        Assert.Empty(SmallMap.Save(gone.Text!, MapRegions.FileName, SmallMap.File(MapRegions.FileName), SmallMap.First(MapRegions.FileName)).Notes);
+
+        var back = SmallMap.Save(gone.Text!, MapUnits.FileName, without, with);
+
+        Assert.Empty(back.Notes);
+        Assert.Equal(script, back.Text);
+    }
+
+    // As earlier saves left a unit that had been gone.
+    [Fact]
+    public void A_unit_that_the_script_uses_and_does_not_set_is_set_by_the_next_save()
+    {
+        var units = SmallMap.Units(units => units.Add(SmallMap.NewUnit("hfoo", 2, 300, 400)));
+        var script = SmallMap.Save(
+            SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units, SmallMap.Code("gg_unit_hfoo_0002")).Text!;
+        var unset = script.Replace("gg_unit_hfoo_0002 = BlzCreate", "u = BlzCreate", StringComparison.Ordinal);
+        Assert.NotEqual(script, unset);
+
+        var change = SmallMap.Save(
+            unset,
+            new() { [MapUnits.FileName] = units, [MapRegions.FileName] = SmallMap.File(MapRegions.FileName) },
+            new() { [MapUnits.FileName] = units, [MapRegions.FileName] = SmallMap.First(MapRegions.FileName) });
+
+        Assert.Empty(change.Notes);
+        Assert.Contains("\r\ngg_unit_hfoo_0002 = BlzCreateUnitWithSkin(p, FourCC(\"hfoo\")", change.Text);
+        Assert.Contains("gg_rct_Region_000 = Rect(", change.Text);
+    }
+
+    [Fact]
+    public void A_unit_that_only_a_comment_names_is_not_missed()
+    {
+        var (without, with) = (SmallMap.File(MapUnits.FileName), SmallMap.First(MapUnits.FileName));
+        var code = SmallMap.Code() with { Header = ["-- gg_unit_hpea_0000"], InTexts = new HashSet<string> { "gg_unit_hpea_0000" } };
+        var script = SmallMap.Save(PlaceFirst(MapUnits.FileName), MapUnits.FileName, with, with, code).Text!;
+        Assert.Contains("\r\ngg_unit_hpea_0000 = BlzCreateUnitWithSkin(", script);
+
+        Assert.Empty(SmallMap.Save(script, MapUnits.FileName, with, without).Notes);
     }
 
     [Fact]

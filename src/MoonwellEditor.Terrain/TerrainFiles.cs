@@ -55,8 +55,14 @@ internal sealed record TerrainFiles(
     /// <summary>Whether what is placed has a skin in the map's files, as it has since 1.32.</summary>
     public bool Skins => HaveSkins(Doodads, Units, Info);
 
+    /// <summary>Whether a camera has a local pitch, yaw and roll in the map's files, as it has since 1.31.</summary>
+    public bool LocalAngles => Cameras?.UseNewFormat ?? CamerasFile.HasLocalAngles(Info);
+
     /// <summary>What is wrong with the files, for the user.</summary>
     public IReadOnlyList<string> Problems => [.. Unreadable.Values];
+
+    /// <summary>Whether the file a thing is in has room for a skin of its own.</summary>
+    public bool KeepsSkin(WidgetData thing) => (thing is DoodadData ? Doodads?.UseNewFormat : Units?.UseNewFormat) ?? Skins;
 
     /// <summary>
     /// A unit as the map's file has it. A map from before World Editor 1.29 has 12 players, and the neutral ones right after them:
@@ -114,7 +120,7 @@ internal sealed record TerrainFiles(
             doodads,
             units,
             Parse(MapRegions.FileName, reader => reader.ReadMapRegions()),
-            Parse(MapCameras.FileName, reader => reader.ReadMapCameras()),
+            Parse(MapCameras.FileName, reader => CamerasFile.Read(reader, info)),
             info,
             Parse(MapPathingMap.FileName, reader => reader.ReadMapPathingMap()),
             bytes[ShadowsName],

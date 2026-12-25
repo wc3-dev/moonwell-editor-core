@@ -16,6 +16,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     private const string KeyPrefix = "WESTRING_";
 
     private readonly KindData _data = game.Kind(kind);
+    private readonly IReadOnlyList<FieldInfo> _lists = [.. game.Kind(kind).Fields.Where(field => field.ListOf != null)];
 
     /// <summary>
     /// The field that holds World Editor's suffix (<c>(Evil)</c>); null for doodads, which have none.
@@ -120,6 +121,32 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             levels,
             readOnly,
             fields);
+    }
+
+    /// <summary>
+    /// The object's fields that list others, as its <see cref="View"/> shows them, without the rest of that: each field at each
+    /// level by its label, with what it lists and its value.
+    /// </summary>
+    public IEnumerable<(string Label, ListOf Of, string Value)> Lists(string id, StandardObject? standard, MapObject? map)
+    {
+        // Which fields of an upgrade list others goes by the effects it has.
+        if (kind == ObjectKind.Upgrade)
+        {
+            return View(id, standard, map, null).Fields
+                .Where(field => field.ListOf != null).Select(field => (field.Label, field.ListOf!.Value, field.Value));
+        }
+
+        if (standard == null)
+        {
+            return [];
+        }
+
+        var own = _data.ByOwnId(standard, id);
+        var levels = Levels(own, map);
+        return from field in _lists
+               where _data.Applies(field, own)
+               from level in field.PerLevel ? Enumerable.Range(1, levels) : [0]
+               select (field.Label, field.ListOf!.Value, MapValue(field, level, map) ?? StandardValue(field, level, own));
     }
 
     /// <summary>

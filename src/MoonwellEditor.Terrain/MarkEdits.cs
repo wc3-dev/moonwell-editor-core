@@ -16,7 +16,7 @@ namespace MoonwellEditor.Terrain;
 /// <param name="Bottom">Its bottom edge.</param>
 /// <param name="Right">Its right edge.</param>
 /// <param name="Top">Its top edge.</param>
-/// <param name="Name">Its name. The triggers and the script that use it do not follow.</param>
+/// <param name="Name">Its name. The triggers that use it follow; code that the user wrote as text does not.</param>
 /// <param name="Color">Its colour in the editor, 0xRRGGBB.</param>
 /// <param name="Weather">The id of its weather; empty for none.</param>
 /// <param name="Sound">The name of the sound heard in it; empty for none.</param>
@@ -46,7 +46,7 @@ public sealed record SetRegionArgs(
 /// <param name="LocalPitch">How far it is tilted from where it looks, in degrees.</param>
 /// <param name="LocalYaw">How far it is turned from where it looks, in degrees.</param>
 /// <param name="LocalRoll">How far it is rolled besides, in degrees.</param>
-/// <param name="Name">Its name. The triggers and the script that use it do not follow.</param>
+/// <param name="Name">Its name. The triggers that use it follow; code that the user wrote as text does not.</param>
 public sealed record SetCameraArgs(
     int? Number = null,
     float? X = null,
@@ -103,7 +103,7 @@ internal static class MarkEdits
             ? Color.FromArgb(255, (color >> 16) & 255, (color >> 8) & 255, color & 255)
             : region.Color;
         region.WeatherType = args.Weather is { } weather ? edit.State.Types.Weather(weather) : region.WeatherType;
-        region.AmbientSound = args.Sound ?? region.AmbientSound;
+        region.AmbientSound = args.Sound is { } sound && sound != region.AmbientSound ? edit.State.Sound(sound) : region.AmbientSound;
         return Put(args.Number, region, edit.Set, edit.Add);
     }
 
@@ -125,6 +125,11 @@ internal static class MarkEdits
         camera.Roll = args.Roll ?? camera.Roll;
         camera.FarClippingPlane = args.FarZ is { } far ? Math.Max(far, 1f) : camera.FarClippingPlane;
         camera.NearClippingPlane = args.NearZ ?? camera.NearClippingPlane;
+        if (!edit.State.LocalAngles && new[] { args.LocalPitch, args.LocalYaw, args.LocalRoll }.Any(angle => angle is not (null or 0)))
+        {
+            throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.noLocalAngles"));
+        }
+
         camera.LocalPitch = args.LocalPitch ?? camera.LocalPitch;
         camera.LocalYaw = args.LocalYaw ?? camera.LocalYaw;
         camera.LocalRoll = args.LocalRoll ?? camera.LocalRoll;
@@ -160,6 +165,18 @@ internal static class MarkEdits
                 edit,
                 edit.State.Things.All.Where(thing => LedTo(thing.Value) == gone).Select(thing => thing.Key),
                 thing => ((UnitData)thing).WaygateDestinationRegionId = -1);
+        }
+    }
+
+    /// <summary>
+    /// Refuses a name that is not one line of text: the script has a random group's in a comment, and no file can hold a NUL.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.MarkName"/>.</exception>
+    public static void NeedOneLine(string name)
+    {
+        if (name.Any(char.IsControl))
+        {
+            throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.badName"));
         }
     }
 
@@ -226,17 +243,22 @@ internal static class MarkEdits
         static float OnGrid(float edge) => MathF.Round(edge / ToolRules.RegionGrid) * ToolRules.RegionGrid;
     }
 
-    // Refuses no name, and one that the triggers could not tell from another's.
+    // Refuses no name, one of several lines, and one that the triggers could not tell from another's. The one it has it keeps.
     private static void Taken<T>(Numbered<T> all, int? number, string name, Func<T, string> named, Func<string, string> trigger)
         where T : class
     {
+        if (number is { } known && name == named(all.Find(known)!))
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.noName"));
         }
 
-        var own = number is { } known ? named(all.Find(known)!) : null;
-        if (name != own && all.All.Any(each => each.Key != number && trigger(named(each.Value)) == trigger(name)))
+        NeedOneLine(name);
+        if (all.All.Any(each => each.Key != number && trigger(named(each.Value)) == trigger(name)))
         {
             throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.nameTaken", ("name", name)));
         }

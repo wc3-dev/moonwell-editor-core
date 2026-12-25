@@ -417,7 +417,8 @@ public sealed class ThingEditsTests
 
         map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(
             Facing: 45, Health: 50, Mana: 10, Level: 5, Strength: 30, Color: 3, Acquisition: -2,
-            Items: [new HeldItem(1, "ratf"), new HeldItem(9, "ratf"), new HeldItem(2, "")], Abilities: [new HeldAbility("AHhb", false, 2)],
+            Items: [new HeldItem(1, "ratf"), new HeldItem(9, "ratf"), new HeldItem(2, "")],
+            Abilities: [new HeldAbility("AHhb", false, 2), new HeldAbility("", false, 1)],
             Drops: [new DropSet([new Chance("ratf", 100)]), new DropSet([])]))));
 
         map.Map.Save();
@@ -425,7 +426,7 @@ public sealed class ThingEditsTests
         Assert.Equal((50, 10, 5, 30), (saved.HP, saved.MP, saved.HeroLevel, saved.HeroStrength));
         Assert.Equal((3, -2f), (saved.CustomPlayerColorId, saved.TargetAcquisition));
         Assert.Equal((1, "ratf"), (Assert.Single(saved.InventoryData).Slot, saved.InventoryData[0].ItemId.ToRawcode()));
-        Assert.Equal(("AHhb", 2), (saved.AbilityData[0].AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
+        Assert.Equal(("AHhb", 2), (Assert.Single(saved.AbilityData).AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
         Assert.Equal("ratf", Assert.Single(saved.ItemTableSets).Items[0].ItemId.ToRawcode());
         Assert.Equal(MathF.PI / 4, saved.Rotation, 4);
         Assert.True(map.Map.Undo());

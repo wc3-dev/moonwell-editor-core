@@ -1,6 +1,7 @@
 using System.Text;
 using MoonwellEditor.Bridge;
 using War3Net.Build.Audio;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Terrain.Tests;
@@ -170,6 +171,48 @@ public sealed class MarkEditsTests
             map.Put(MapSounds.FileName, file);
             Assert.Empty(map.Terrain.Sounds());
         }
+    }
+
+    // Another program can have written such a name or sound. The rest of the region can be changed, also when the page sends both as
+    // they are.
+    [Fact]
+    public void A_region_keeps_an_odd_name_and_sound_it_has_and_gets_no_other()
+    {
+        using var map = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        map.Put(new MapRegions(MapRegionsFormatVersion.v5)
+        {
+            Regions = { new Region { Name = "Camp\nTwo", Right = 64, Top = 64, AmbientSound = "gg_snd_Gone" } },
+        });
+        void Set(SetRegionArgs args) => map.Terrain.Do(edit => { MarkEdits.Set(edit, args); });
+        TerrainError Refused(Action act) => (TerrainError)Assert.Throws<RefusedException>(act).Code;
+
+        Set(new SetRegionArgs(1, Right: 512));
+        Set(new SetRegionArgs(1, Top: 512, Name: "Camp\nTwo", Sound: "gg_snd_Gone"));
+
+        Assert.Equal((512f, 512f), (map.Terrain.State.Regions.Find(1)!.Right, map.Terrain.State.Regions.Find(1)!.Top));
+        Assert.Equal(TerrainError.MarkName, Refused(() => Set(new SetRegionArgs(1, Name: "Camp\nThree"))));
+        Assert.Equal(TerrainError.NoType, Refused(() => Set(new SetRegionArgs(1, Sound: "gg_snd_Other"))));
+        Set(new SetRegionArgs(1, Name: "Camp", Sound: ""));
+        Assert.Equal(TerrainError.NoType, Refused(() => Set(new SetRegionArgs(1, Sound: "gg_snd_Gone"))));
+    }
+
+    [Theory]
+    [InlineData("Camp\0")]
+    [InlineData("Camp\r\nTwo")]
+    [InlineData("Camp\tTwo")]
+    public void A_new_name_is_one_line_of_text(string name)
+    {
+        using var map = Small();
+        var tables = MapTables.Of(map.Terrain.State.Info);
+        void Refused(Action<TerrainEdit> make) =>
+            Assert.Equal(TerrainError.MarkName, Assert.Throws<RefusedException>(() => map.Terrain.Do(make)).Code);
+
+        Refused(edit => { MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: name)); });
+        Refused(edit => { MarkEdits.Set(edit, new SetCameraArgs(X: 0, Y: 0, Name: name)); });
+        Refused(edit => MapTables.Set(edit, tables with { Items = [new ItemTable(0, name, [])] }));
+        Refused(edit => MapTables.Set(edit, tables with { Groups = [new RandomGroup(0, name, [], [])] }));
+
+        Assert.False(map.Map.State().Dirty);
     }
 
     [InstallFact]

@@ -21,7 +21,7 @@ public sealed class ObjectsSubject(MapSubject map) : Subject("objects")
     ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(ObjectsError)];
+    public override IReadOnlyList<Type> Errors => [typeof(ObjectsError), typeof(MapError)];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Rules => [typeof(ObjectRules)];

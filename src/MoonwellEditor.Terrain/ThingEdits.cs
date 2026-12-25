@@ -73,7 +73,9 @@ public sealed record SettleArgs(IReadOnlyList<int>? Numbers);
 /// <param name="Owner">The player, from 0.</param>
 public sealed record OwnArgs(IReadOnlyList<int> Numbers, int Owner);
 
-/// <summary>A type to put in the place of another.</summary>
+/// <summary>
+/// A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it.
+/// </summary>
 /// <param name="Kind">What both are.</param>
 /// <param name="From">The type there is.</param>
 /// <param name="To">The type to have.</param>

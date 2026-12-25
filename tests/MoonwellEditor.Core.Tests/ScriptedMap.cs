@@ -31,7 +31,7 @@ internal sealed class ScriptedMap : IDisposable
         return map;
     }
 
-    /// <summary>Opens the map again, and drops what was not saved.</summary>
+    /// <summary>Opens the map again, and drops what was not saved. To the editor it is another map then.</summary>
     public Task Reopen() => Page.Ask("map.open", new { path = _files.Map, discard = true });
 
     /// <summary>Opens the map again as one that a build of World Editor saved, and drops what was not saved.</summary>
@@ -53,9 +53,9 @@ internal sealed class ScriptedMap : IDisposable
     /// <summary>Saves, and gives the note.</summary>
     public async Task<string> Save() => (await Page.Ask("map.save")).GetProperty("note").GetString()!;
 
-    /// <summary>Places a unit, and gives its number.</summary>
-    public async Task<int> Place(string typeId, int owner = 0, int x = 0, int y = 0) => (await Page.Ask(
-        "terrain.place", new { kind = "unit", typeId, owner, spots = new[] { new { x, y } } }))[0].GetInt32();
+    /// <summary>Places a unit or another thing, and gives its number.</summary>
+    public async Task<int> Place(string typeId, int owner = 0, int x = 0, int y = 0, string kind = "unit") => (await Page.Ask(
+        "terrain.place", new { kind, typeId, owner, spots = new[] { new { x, y } } }))[0].GetInt32();
 
     /// <summary>Gives a placed thing other properties.</summary>
     public Task Set(int number, object values) => Page.Ask("terrain.setProperties", new { numbers = new[] { number }, values });

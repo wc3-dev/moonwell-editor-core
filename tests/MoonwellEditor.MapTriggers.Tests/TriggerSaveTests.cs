@@ -7,6 +7,7 @@ using MoonwellEditor.Triggers;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Import;
+using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 using War3Net.IO.Mpq;
@@ -44,6 +45,22 @@ public sealed class TriggerSaveTests
             ["HeroicVictory", "Human1", "NightElfVictory", "Undead1", "Undead2"],
             things.Where(thing => thing.Type == MapThing.Music).Select(thing => thing.Name).Order());
         Assert.Contains(new MapThing("sound", "gg_snd_AutoCastButtonClick1", "AutoCastButtonClick1"), things);
+    }
+
+    // Its file does not say that it has no local angles, and the name is long enough to be read as three of them.
+    [Fact]
+    public void A_camera_of_a_map_from_before_1_31_has_its_whole_name()
+    {
+        using var map = EditedMap.Small();
+        map.Info(info => info.FormatVersion = MapInfoFormatVersion.v25);
+        map.CamerasFile(file =>
+        {
+            (file.FormatVersion, file.UseNewFormat) = (MapCamerasFormatVersion.v0, false);
+            file.Cameras.Clear();
+            file.Cameras.Add(new Camera { Name = "Intro Camera 01" });
+        });
+
+        Assert.Contains(new MapThing("camerasetup", "gg_cam_Intro_Camera_01", "Intro Camera 01"), map.Triggers.Names.Things);
     }
 
     [InstallFact]
@@ -167,7 +184,7 @@ public sealed class TriggerSaveTests
 
         var report = map.Map.Save();
 
-        Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+        Assert.Equal(["war3map.wtg", "war3map.wct", Layout, Imports], report.Written);
         Assert.Contains(Made, report.Note);
         Assert.Equal(script, map.Script);
     }
@@ -181,13 +198,13 @@ public sealed class TriggerSaveTests
         File.Delete(Path.Combine(map.Location, "war3map.wct"));
         map.Reopen();
         var script = map.Script;
-        foreach (var _ in Enumerable.Range(0, 2))
+        foreach (var others in new string[][] { [Layout, Imports], [] })
         {
             AddTrigger(map);
 
             var report = map.Map.Save();
 
-            Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+            Assert.Equal(["war3map.wtg", "war3map.wct", .. others], report.Written);
             Assert.Contains(Texts.Get("script.triggersLost"), report.Note);
             Assert.Equal(script, map.Script);
         }
