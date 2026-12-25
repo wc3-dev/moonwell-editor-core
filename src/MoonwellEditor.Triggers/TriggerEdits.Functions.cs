@@ -125,7 +125,7 @@ public sealed partial class TriggerEdits
         var group = list.Where(each => top ? each.Type == function.Type : each.Branch == place.Branch).ToList();
         var next = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
         list.Insert(
-            place.Index is { } index && index < group.Count ? list.IndexOf(group[Math.Max(index, 0)])
+            place.Index is { } index && Math.Max(index, 0) is var at && at < group.Count ? list.IndexOf(group[at])
                 : group.Count > 0 ? list.IndexOf(group[^1]) + 1
                 : next < 0 ? list.Count
                 : next,
@@ -192,6 +192,18 @@ public sealed partial class TriggerEdits
         Function = New(kind, name),
     };
 
+    // World Editor has no other way to name an order.
+    private TriggerFunctionParameter OrderOfName(string name)
+    {
+        var order = Call(FunctionKind.Call, ParameterTypes.OrderOfName);
+        order.Function!.Parameters[0] = Functions.Typed(name);
+        return order;
+    }
+
+    private static string NoValue(string type, string value) => type is "integer" or "real" or ParameterTypes.Order
+        ? Texts.Get("trigger.notNumber", ("value", value))
+        : Texts.Get("trigger.notId", ("value", value));
+
     private TriggerFunctionParameter Made(string type, ParameterKind kind, string value, bool inEvent)
     {
         var array = kind == ParameterKind.Variable && _variables.Exists(variable => variable.Name == value && variable.IsArray);
@@ -218,9 +230,9 @@ public sealed partial class TriggerEdits
                 };
             case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
                 ScriptText.Check(value);
-                return ParameterTypes.IsValue(type, value)
-                    ? Functions.Typed(ParameterTypes.Stored(type, value))
-                    : throw new RefusedException(TriggersError.BadTriggerValue, Texts.Get("trigger.notNumber", ("value", value)));
+                return ParameterTypes.IsValue(_catalog, type, value) ? Functions.Typed(ParameterTypes.Stored(_catalog, type, value))
+                    : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value)
+                    : throw new RefusedException(TriggersError.BadTriggerValue, NoValue(type, value));
             default:
                 throw Found.Missing();
         }

@@ -58,6 +58,12 @@ public sealed class TerrainPart : IMapPart
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
+        // Doodads that were put right when they were read are saved so with whatever else is.
+        if (!_held && _state.IsValueCreated && State.Mended && OtherOnDisk(save.Before) == null)
+        {
+            Hold();
+        }
+
         if (_held)
         {
             _outputs.Value.Write(save);
@@ -156,9 +162,9 @@ public sealed class TerrainPart : IMapPart
                 return [.. reader.ReadMapSounds().Sounds.Where(sound => !sound.Flags.HasFlag(SoundFlags.Music)).Select(sound => sound.Name)];
             }
         }
-        catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or IOException)
+        catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // They belong to another part of the editor, which says so.
+            // War3Net throws whatever a broken file makes it throw. The sounds belong to another part of the editor, which says so.
         }
 
         return [];
@@ -181,21 +187,17 @@ public sealed class TerrainPart : IMapPart
     // From now on a save is refused once a file is another one on disk; and it may be one already.
     private void Hold()
     {
-        if (_held)
+        if (!_held && OtherOnDisk(_map.Read) is { } name)
         {
-            return;
-        }
-
-        foreach (var name in TerrainFiles.Names.Where(name => !_files.Value.Unreadable.ContainsKey(name)))
-        {
-            if (!_outputs.Value.Knows(name, _map.Read(name)))
-            {
-                throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("terrain.changedOnDisk", ("name", name)));
-            }
+            throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("terrain.changedOnDisk", ("name", name)));
         }
 
         _held = true;
     }
+
+    // The first of its files that is another one on disk than the one that was read; null when none is.
+    private string? OtherOnDisk(Func<string, byte[]?> read) => TerrainFiles.Names.FirstOrDefault(name =>
+        !_files.Value.Unreadable.ContainsKey(name) && !_outputs.Value.Knows(name, read(name)));
 
     private void Put(TerrainStep step, bool after)
     {

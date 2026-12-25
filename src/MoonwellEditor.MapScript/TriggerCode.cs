@@ -39,6 +39,15 @@ public sealed record TriggerCode(
     public IReadOnlySet<string>? Before { get; init; }
 
     /// <summary>
+    /// Whether those triggers could not be written either, as when one had an empty parameter. The script then has the ones from
+    /// before them, whose names can have been others.
+    /// </summary>
+    public bool BeforeUnwritten { get; init; }
+
+    /// <summary>The regions, cameras and sounds the triggers' functions name: the code cannot do without those either.</summary>
+    public IReadOnlySet<string> Needed { get; init; } = new HashSet<string>();
+
+    /// <summary>
     /// The declarations of the variables whose changes an event waits for, in Lua: those are not among the others, but in a call
     /// at the end of the script (<see cref="JassToLua.Watched"/>).
     /// </summary>

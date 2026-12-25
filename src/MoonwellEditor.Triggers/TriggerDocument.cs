@@ -134,12 +134,18 @@ public sealed class TriggerDocument
     /// </summary>
     /// <param name="info">The map's own info, for its language and the World Editor that saved it.</param>
     /// <param name="problem">Why there is none.</param>
-    public TriggerCode? Code(MapInfo info, out string? problem)
+    /// <param name="before">The triggers a script was made from, as far as is known, when these are to take their place in it.</param>
+    public TriggerCode? Code(MapInfo info, out string? problem, TriggerState? before = null) =>
+        Code(State, info, out problem) is not { } code ? null
+        : before == null ? code
+        : code with { Before = before.ScriptNames, BeforeUnwritten = Code(before, info, out _) == null };
+
+    private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
     {
         try
         {
             problem = null;
-            return TriggerScript.Of(_catalog, State, info.ScriptLanguage);
+            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

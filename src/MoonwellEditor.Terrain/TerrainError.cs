@@ -12,7 +12,7 @@ public enum TerrainError
     /// <summary>The map's file with what would change cannot be read or written, so it stays as it is.</summary>
     TerrainFile,
 
-    /// <summary>There is no such tile, cliff type, tileset or type of thing.</summary>
+    /// <summary>There is no such tile, cliff type, tileset, type of thing, player, item table or random group.</summary>
     NoType,
 
     /// <summary>There is no placed thing with that number.</summary>
@@ -29,6 +29,9 @@ public enum TerrainError
 
     /// <summary>Not a size a map or a region can have.</summary>
     BadSize,
+
+    /// <summary>The map is too small for things that are turned or mirrored together.</summary>
+    NoRoom,
 
     /// <summary>Nothing has been copied yet.</summary>
     NothingCopied,

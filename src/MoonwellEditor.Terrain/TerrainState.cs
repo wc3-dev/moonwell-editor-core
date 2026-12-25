@@ -58,7 +58,14 @@ internal sealed class TerrainState
             && files.Bytes.GetValueOrDefault(MapPreviewIcons.FileName) is { } marks
                 ? new MinimapFiles(picture, marks)
                 : null;
+        Mended = readOnly(MapDoodads.FileName) == null && Properties.Mend(this);
     }
+
+    /// <summary>
+    /// Whether some doodads are other ones than in the map's file since they were read (<see cref="Properties.Mend"/>). The next
+    /// save of the map writes them.
+    /// </summary>
+    public bool Mended { get; }
 
     /// <summary>The tiles, cliff types and weathers the game has.</summary>
     public GameTypes Types { get; }

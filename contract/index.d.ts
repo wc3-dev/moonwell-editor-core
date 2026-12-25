@@ -256,6 +256,8 @@ export declare const objectRules: {
   readonly kinds: readonly Kind[];
   /** The fields an object's name is in, in the order they are looked at: the first with a text is its name. A buff's name in the game is its tooltip. */
   readonly nameFields: Partial<Record<Kind, string[]>>;
+  /** The most levels an object can be given, or variations for a doodad. World Editor has no such limit, but an answer has every field at every level, and of a map with more only so many show. The most seen in a map is 1000. */
+  readonly mostLevels: number;
   /** The kinds of the objects that a list or a reference holds. */
   readonly listKinds: Partial<Record<ListOf, Kind[]>>;
   /** The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from `!` to `~`, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29). */
@@ -758,7 +760,7 @@ export type FieldView = {
   changed: boolean;
   /** True when the field is kept in the skin file. */
   skin: boolean;
-  /** What is wrong with the map's value by World Editor's limits (`Above World Editor's limit of 500000.`), several joined by a space; null when nothing is or the map does not change the field. */
+  /** What is wrong with the map's value by World Editor's limits (`Above World Editor's limit of 500000.`), or that an object has more levels than show, several joined by a space; null when nothing is or the map does not change the field. */
   warning: string | null;
   /** The standard values per graphics mode when they differ; null when they do not. */
   modes: Partial<Record<GraphicsMode, ModeValue>> | null;
@@ -949,7 +951,7 @@ export type HeldAbility = {
   id: string;
   /** Whether its autocast is on. */
   autocast: boolean;
-  /** Its level, for a hero's. */
+  /** Its level, for a hero's; 0 for one the hero has not learnt. */
   level: number;
 };
 
@@ -1152,7 +1154,7 @@ export type ModeValue = {
 
 /** Things to move. */
 export type MoveArgs = {
-  /** Each with its new place. */
+  /** Each with its new place; one asked off the map stops at its edge. */
   things: ThingSpot[];
 };
 
@@ -1226,7 +1228,7 @@ export type ObjectView = {
   name: string;
   /** Where the object comes from, broadest first: the kind (`Unit`), for a hero or a building that type, the standard object, and for a custom object the object itself. A link that is not an object has the id "". */
   chain: ChainLink[];
-  /** The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one; 0 for kinds without levels. */
+  /** The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one, but no more than ObjectRules.MostLevels; 0 for kinds without levels. */
   levels: number;
   /** Why the object cannot be edited; null when it can. */
   readOnly: string | null;
@@ -1367,7 +1369,7 @@ export type PlaceArgs = {
   typeId: string;
   /** The player units belong to, from 0; an item's is the neutral one. */
   owner: number;
-  /** Where they go. A player has one start location, so that one moves to the first. */
+  /** Where they go; none is placed off the map. A player has one start location, so that one moves to the first. */
   spots: PlaceSpot[];
 };
 
@@ -1611,7 +1613,7 @@ export type SaveReport = {
   written: string[];
   /** The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
   backup: string;
-  /** What the user should know about a save that worked; empty for nothing. */
+  /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
 };
 
@@ -2016,7 +2018,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {

@@ -52,7 +52,7 @@ public sealed partial class TriggerEdits
         Filled(OwnVariable(id), input);
     }
 
-    private static VariableDefinition Filled(VariableDefinition variable, VariableInput input)
+    private VariableDefinition Filled(VariableDefinition variable, VariableInput input)
     {
         variable.Name = input.Name;
         variable.Type = input.Type;
@@ -61,7 +61,7 @@ public sealed partial class TriggerEdits
         variable.IsInitialized = input.Initial.Length > 0;
         if (variable.InitialValue != input.Initial)
         {
-            variable.InitialValue = ParameterTypes.Stored(input.Type, input.Initial);
+            variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, input.Initial);
         }
 
         return variable;
@@ -105,6 +105,13 @@ public sealed partial class TriggerEdits
         }
 
         ScriptText.Check(input.Initial);
+        if (_variables.Find(variable => variable.Name == before) is { } same && same.Type == input.Type
+            && (same.IsInitialized ? same.InitialValue : "") == input.Initial)
+        {
+            // What the map has stays, also what the list of this game does not have.
+            return;
+        }
+
         if (_catalog.Type(input.Type) is not { Variable: true } type)
         {
             throw Found.Missing();
@@ -124,8 +131,7 @@ public sealed partial class TriggerEdits
         {
             "string" => true,
             "boolean" => value is "true" or "false",
-            "integer" when type.Key != "integer" => value.Length == 4,
-            "integer" or "real" => ParameterTypes.IsValue(type.Key, value),
+            "integer" or "real" => ParameterTypes.IsValue(_catalog, type.Key, value),
             _ => false,
         };
 

@@ -42,8 +42,9 @@ public sealed record TriggerState
         Items.OfType<TriggerDefinition>().Where(trigger => trigger.Type != TriggerItemType.Comment);
 
     /// <summary>The variables a script made from this has for its triggers.</summary>
-    public IReadOnlySet<string> ScriptNames =>
-        Live.OfType<TriggerDefinition>().Select(trigger => TriggerNames.Trigger(trigger.Name)).ToHashSet(StringComparer.Ordinal);
+    public IReadOnlySet<string> ScriptNames => Live.OfType<TriggerDefinition>().Where(trigger => trigger.Type == TriggerItemType.Gui)
+        .Select(trigger => TriggerNames.Trigger(trigger.Name))
+        .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The top of the tree; null when the file has none.</summary>
     internal TriggerItem? Root => Items.FirstOrDefault(item => item.Type == TriggerItemType.RootCategory);

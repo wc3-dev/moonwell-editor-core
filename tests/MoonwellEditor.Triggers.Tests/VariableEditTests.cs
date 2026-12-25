@@ -1,3 +1,4 @@
+using MoonwellEditor.Bridge;
 using War3Net.Build.Script;
 
 namespace MoonwellEditor.Triggers.Tests;
@@ -72,6 +73,26 @@ public sealed class VariableEditTests
         Assert.Equal(ParameterKind.None, trial.Parameters(trigger)[0].Kind);
     }
 
+    // As in a map from a later game, or from a World Editor with types of its own.
+    [Fact]
+    public void A_variable_of_a_type_the_games_list_does_not_have_can_be_renamed()
+    {
+        const string Integer = "[TriggerTypes]\ninteger=0,1,1,WESTRING_integer\n";
+        const string Other = "othertype=0,1,1,WESTRING_othertype\n[TriggerParams]\nFirst=0,othertype,FIRST,WESTRING_first\n";
+        var made = TriggerDocument.Read(_ => null, MadeCatalog.Of(Integer + Other));
+        var category = made.Edit(edits => edits.Add(TriggerItemKind.Category, made.Tree[0].Id));
+        var id = made.Edit(edits => edits.AddVariable(new VariableInput("Old", "othertype", false, 1, "First"), category));
+        var files = made.FilesFor(_ => null).ToDictionary(file => file.Name, file => file.Bytes);
+        var read = TriggerDocument.Read(files.GetValueOrDefault, MadeCatalog.Of(Integer));
+        Assert.Null(read.Problem);
+
+        read.Edit(edits => edits.Rename(id, "New"));
+        read.Edit(edits => edits.SetVariable(id, new VariableInput("New", "othertype", true, 4, "First")));
+
+        Assert.Contains(read.Tree, item => item.Name == "New");
+        Assert.Throws<RefusedException>(() => read.Edit(edits => edits.SetVariable(id, new VariableInput("New", "othertype", true, 4, "Second"))));
+    }
+
     [InstallFact]
     public void Names_are_checked()
     {
@@ -95,7 +116,7 @@ public sealed class VariableEditTests
         Assert.All<(string Type, string Initial)>(
             [
                 ("integer", "abc"), ("integer", "1.5"), ("real", "1e5"), ("boolean", "maybe"), ("unit", "someone"),
-                ("player", "Every02Seconds"), ("unitcode", "footman"),
+                ("player", "Every02Seconds"), ("unitcode", "footman"), ("ordercode", "stop"),
             ],
             each => Assert.Equal(TriggersError.BadTriggerValue, trial.Refused(edits => edits.AddVariable(
                 new VariableInput("Wrong", each.Type, false, 1, each.Initial), trial.Category))));
@@ -105,9 +126,10 @@ public sealed class VariableEditTests
         trial.AddVariable("C", "unitcode", "hfoo");
         trial.AddVariable("D", "string", "any text");
         trial.AddVariable("E", "player", "Player00");
-        Assert.Equal(5, trial.Written().Variables.Count);
+        trial.AddVariable("F", "ordercode", "851971");
+        Assert.Equal(6, trial.Written().Variables.Count);
         Assert.Equal(
-            ["5", "True", "Footman", "any text", "Player 1 (Red)"],
+            ["5", "True", "Footman", "any text", "Player 1 (Red)", "851971"],
             trial.Triggers.Cards(trial.Category, trial).Select(card => card.Variable?.InitialText).OfType<string>());
     }
 

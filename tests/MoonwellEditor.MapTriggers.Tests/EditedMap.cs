@@ -1,4 +1,5 @@
 using System.Text;
+using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
@@ -15,8 +16,8 @@ using MapInfo = War3Net.Build.Info.MapInfo;
 namespace MoonwellEditor.MapTriggers.Tests;
 
 /// <summary>
-/// A copy of an install map, opened, whose placed things a test changes as the terrain tools do: by putting files into the
-/// save before the script's part.
+/// A copy of a map, opened, whose placed things a test changes as the terrain tools do: by putting files into the save before
+/// the script's part.
 /// </summary>
 internal sealed class EditedMap : IDisposable
 {
@@ -24,9 +25,14 @@ internal sealed class EditedMap : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "maps", Guid.NewGuid().ToString("N"));
     private readonly Changes _changes = new();
+    private readonly GameData _game;
+    private readonly GameFunctions _functions;
 
-    private EditedMap(string name, Action<string> make)
+    private EditedMap(string name, Action<string> make, bool install = true)
     {
+        (_game, _functions) = install
+            ? (TestGame.Install, Functions)
+            : (TestGame.Export, new GameFunctions(() => TestGame.Export, _ => "[TriggerCategories]\n"u8.ToArray()));
         Directory.CreateDirectory(_folder);
         Location = Path.Combine(_folder, name);
         make(Location);
@@ -58,18 +64,42 @@ internal sealed class EditedMap : IDisposable
     });
 
     /// <summary>A folder with a map of the install: its triggers, its JASS and what that is made from.</summary>
-    public static EditedMap Unpacked(string map) => new("map", path =>
+    public static EditedMap Unpacked(string map) => new("map", path => Unpack(InstallMaps.PathOf(map), path, TriggerDocument.SourceFiles));
+
+    /// <summary>
+    /// A folder with a small Lua map that World Editor saved: with its trigger files, or without, as a protected map is. It
+    /// needs no install, and has the game's trigger functions only with one.
+    /// </summary>
+    public static EditedMap Small(bool triggers = true, bool install = false) => new(
+        "map",
+        path => Unpack(Fixtures.PathOf("we-heavy-archive/ObjectEditorTest.w3x"), path, triggers ? TriggerDocument.SourceFiles : []),
+        install);
+
+    /// <summary>The small Lua map as a protected one: its trigger, <c>Kill</c>, is in its script alone.</summary>
+    public static EditedMap Protected()
     {
-        var store = MapStore.Open(InstallMaps.PathOf(map));
-        Directory.CreateDirectory(path);
-        foreach (var name in (IEnumerable<string>)["war3map.j", "war3map.wts", .. TriggerDocument.SourceFiles, .. PlacedScript.SourceFiles])
-        {
-            if (store.Read(name) is { } bytes)
-            {
-                File.WriteAllBytes(Path.Combine(path, name), bytes);
-            }
-        }
-    });
+        const string Kill = """
+            function Trig_Kill_Actions()
+            end
+
+            function InitTrig_Kill()
+            gg_trg_Kill = CreateTrigger()
+            TriggerAddAction(gg_trg_Kill, Trig_Kill_Actions)
+            end
+
+            function InitCustomTriggers()
+            InitTrig_Kill()
+            end
+
+
+            """;
+        var map = Small(triggers: false);
+        map.Rewrite(script => script.ReplaceLineEndings("\n")
+            .Replace("function InitGlobals()", "gg_trg_Kill = nil\nfunction InitGlobals()", StringComparison.Ordinal)
+            .Replace("function InitCustomPlayerSlots()", Kill.ReplaceLineEndings("\n") + "function InitCustomPlayerSlots()", StringComparison.Ordinal)
+            .Replace("InitGlobals()\nend", "InitGlobals()\nInitCustomTriggers()\nend", StringComparison.Ordinal));
+        return map;
+    }
 
     /// <summary>A map as a test makes it at the path given.</summary>
     public static EditedMap Made(string name, Action<string> make) => new(name, make);
@@ -116,6 +146,15 @@ internal sealed class EditedMap : IDisposable
     public void Doodads(Action<List<DoodadData>> change) =>
         Change(MapDoodads.FileName, r => r.ReadMapDoodads(), (w, v) => w.Write(v), v => change(v.Doodads));
 
+    /// <summary>Has a save refused because another program holds one of the folder's files.</summary>
+    public void FailToSave(string held)
+    {
+        using (File.Open(Path.Combine(Location, held), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<RefusedException>(Map.Save);
+        }
+    }
+
     /// <summary>Saves, and gives the note; a JASS script it leaves must parse.</summary>
     public string Save()
     {
@@ -136,8 +175,21 @@ internal sealed class EditedMap : IDisposable
         }
     }
 
+    private static void Unpack(string map, string folder, IEnumerable<string> triggers)
+    {
+        var store = MapStore.Open(map);
+        Directory.CreateDirectory(folder);
+        foreach (var name in (IEnumerable<string>)["war3map.j", "war3map.lua", "war3map.wts", .. PlacedScript.SourceFiles, .. triggers])
+        {
+            if (store.Read(name) is { } bytes)
+            {
+                File.WriteAllBytes(Path.Combine(folder, name), bytes);
+            }
+        }
+    }
+
     private OpenMap Opened() => new(MapStore.Open(Location), map =>
-        [new ObjectsPart(map, TestGame.Install), map.Strings, _changes, new TriggersPart(map, TestGame.Install, Functions)]);
+        [new ObjectsPart(map, _game), map.Strings, _changes, new TriggersPart(map, _game, _functions)]);
 
     private void Change<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
     {

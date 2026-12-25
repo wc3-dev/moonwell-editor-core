@@ -2,6 +2,7 @@ using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -197,23 +198,35 @@ internal sealed class TerrainClip
 
     private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle)
     {
-        var terrain = edit.State.NeedGround().Terrain;
+        var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
+        var (tables, regions) = (MapTables.Of(edit.State.Info), edit.State.Regions.All.Values.Select(region => region.CreationNumber).ToHashSet());
         var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
         var numbers = new List<int>();
         foreach (var each in _things)
         {
             var thing = Copies.Of(each);
-            var (x, y) = types.Snapped(
-                types.KindOf(thing), thing.TypeId.ToRawcode(), middle.X + thing.Position.X, middle.Y + thing.Position.Y, thing.Rotation);
-            if (x < terrain.Left || y < terrain.Bottom || x > terrain.Right || y > terrain.Top)
+            var at = types.Snapped(thing, middle + ThingEdits.PlaceOf(thing));
+            if (!ground.Has(at))
             {
                 continue;
             }
 
-            thing.Position = new Vector3(x, y, edit.GroundAt(x, y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
             thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
             Properties.Mark(thing);
+
+            // It can be from another map, or from before what it names was removed.
+            tables.Fit(thing);
+            if (thing is UnitData copied)
+            {
+                copied.WaygateDestinationRegionId = regions.Contains(copied.WaygateDestinationRegionId) ? copied.WaygateDestinationRegionId : -1;
+                if (!ThingEdits.HasPlayer(edit.State, types.KindOf(copied), UnitOwner.Of(copied)))
+                {
+                    UnitOwner.Give(copied, PlayerRules.NeutralPassive);
+                }
+            }
+
             numbers.Add(edit.Add(thing));
         }
 

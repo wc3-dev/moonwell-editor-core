@@ -5,6 +5,7 @@ using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Widget;
 using Color = System.Drawing.Color;
 
 namespace MoonwellEditor.Terrain;
@@ -88,7 +89,7 @@ internal static class MarkEdits
     public static int Set(TerrainEdit edit, SetRegionArgs args)
     {
         var all = edit.State.Regions;
-        var region = args.Number is { } number ? Copies.Of(all.Find(number) ?? throw NoMark(number)) : NewRegion(all);
+        var region = args.Number is { } number ? Copies.Of(all.Find(number) ?? throw NoMark(number)) : NewRegion(edit.State);
         Taken(all, args.Number, args.Name ?? region.Name, each => each.Name, TriggerNames.Region);
         region.Name = args.Name ?? region.Name;
         if ((args.Left ?? args.Bottom ?? args.Right ?? args.Top) != null || args.Number == null)
@@ -135,8 +136,7 @@ internal static class MarkEdits
     {
         foreach (var region in args.Regions.Distinct())
         {
-            _ = edit.State.Regions.Find(region) ?? throw NoMark(region);
-            edit.Set(region, (Region?)null);
+            RemoveRegion(edit, region);
         }
 
         foreach (var camera in args.Cameras.Distinct())
@@ -145,6 +145,26 @@ internal static class MarkEdits
             edit.Set(camera, (Camera?)null);
         }
     }
+
+    /// <summary>
+    /// Takes a region off the map. A waygate that led to it leads nowhere then, as in World Editor's maps: none of their 147
+    /// waygates leads to a region that is not there (seen 2026-12-25).
+    /// </summary>
+    public static void RemoveRegion(TerrainEdit edit, int number)
+    {
+        var gone = (edit.State.Regions.Find(number) ?? throw NoMark(number)).CreationNumber;
+        edit.Set(number, (Region?)null);
+        if (edit.State.Regions.All.Values.All(region => region.CreationNumber != gone))
+        {
+            ThingEdits.Each(
+                edit,
+                edit.State.Things.All.Where(thing => LedTo(thing.Value) == gone).Select(thing => thing.Key),
+                thing => ((UnitData)thing).WaygateDestinationRegionId = -1);
+        }
+    }
+
+    // The number of the region a waygate leads to; -1 for none, and for anything else.
+    private static int LedTo(WidgetData thing) => thing is UnitData unit ? unit.WaygateDestinationRegionId : -1;
 
     private static int Put<T>(int? number, T mark, Action<int, T?> set, Func<T, int> add)
         where T : class
@@ -158,20 +178,33 @@ internal static class MarkEdits
         return known;
     }
 
-    private static Region NewRegion(Numbered<Region> all) => new()
+    private static Region NewRegion(TerrainState state)
     {
-        Name = FreeName(all.All.Values.Select(region => region.Name), "Region {0:000}", 0),
-        CreationNumber = all.All.Values.Select(region => region.CreationNumber).DefaultIfEmpty(-1).Max() + 1,
-        WeatherType = WeatherType.None,
-        AmbientSound = string.Empty,
-        Color = RegionColors[all.All.Count % RegionColors.Length],
-        AlphaTileMinimapColor = Color.FromArgb(0, 0, 0, 0),
-    };
+        var all = state.Regions.All.Values;
+
+        // A map can have a waygate whose region is gone. It would lead to a new one with that number.
+        var led = state.Things.All.Values.Select(LedTo).ToHashSet();
+        var number = all.Select(region => region.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
+        while (led.Contains(number))
+        {
+            number++;
+        }
+
+        return new Region
+        {
+            Name = FreeName(all.Select(region => region.Name), "Region {0:000}", 0, TriggerNames.Region),
+            CreationNumber = number,
+            WeatherType = WeatherType.None,
+            AmbientSound = string.Empty,
+            Color = RegionColors[all.Count() % RegionColors.Length],
+            AlphaTileMinimapColor = Color.FromArgb(0, 0, 0, 0),
+        };
+    }
 
     // A new camera looks as the game's does.
     private static Camera NewCamera(Numbered<Camera> all) => new()
     {
-        Name = FreeName(all.All.Values.Select(camera => camera.Name), "Camera {0:000}", 1),
+        Name = FreeName(all.All.Values.Select(camera => camera.Name), "Camera {0:000}", 1, TriggerNames.Camera),
         Rotation = 90,
         AngleOfAttack = 304,
         TargetDistance = 1650,
@@ -209,12 +242,12 @@ internal static class MarkEdits
         }
     }
 
-    // The first name with a number from `first` on that none has.
-    private static string FreeName(IEnumerable<string> names, string format, int first)
+    // The first name with a number from `first` on that the triggers can tell from every other.
+    private static string FreeName(IEnumerable<string> names, string format, int first, Func<string, string> trigger)
     {
-        var taken = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = names.Select(trigger).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Enumerable.Range(first, taken.Count + 1)
-            .Select(number => string.Format(CultureInfo.InvariantCulture, format, number)).First(name => !taken.Contains(name));
+            .Select(number => string.Format(CultureInfo.InvariantCulture, format, number)).First(name => !taken.Contains(trigger(name)));
     }
 
     private static float? Degrees(float? value) => value is { } angle ? ((angle % 360f) + 360f) % 360f : null;

@@ -1,3 +1,4 @@
+using System.Text;
 using MoonwellEditor.Bridge;
 using War3Net.Build.Audio;
 using War3Net.Build.Extensions;
@@ -43,6 +44,34 @@ public sealed class MarkEditsTests
         Assert.Equal("Region 001", Region(Set(new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64))).Name);
         drawn.Follow();
         drawn.AssertWhole();
+    }
+
+    // The triggers know both by the same name.
+    [Theory]
+    [InlineData("Region 000")]
+    [InlineData("Region_000")]
+    [InlineData("Region-000")]
+    public void A_region_is_drawn_beside_one_with_the_default_name(string name)
+    {
+        using var map = Small();
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: name)));
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 128, Bottom: 0, Right: 192, Top: 64)));
+
+        Assert.Equal("Region 001", RegionMark.Of(map.Terrain.State.Regions)[^1].Name);
+    }
+
+    [Theory]
+    [InlineData("Camera 001")]
+    [InlineData("Camera_001")]
+    public void A_camera_is_made_beside_one_with_the_default_name(string name)
+    {
+        using var map = Small();
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetCameraArgs(X: 0, Y: 0, Name: name)));
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetCameraArgs(X: 64, Y: 0)));
+
+        Assert.Equal("Camera 002", map.Terrain.State.Cameras.All.Values.Last().Name);
     }
 
     [InstallFact]
@@ -116,6 +145,33 @@ public sealed class MarkEditsTests
         Assert.Equal(["gg_snd_Wind"], made.Terrain.Sounds());
     }
 
+    // As one that a later World Editor writes in another format, or a damaged one.
+    [Fact]
+    public void A_sound_file_that_cannot_be_read_has_no_sounds()
+    {
+        var sounds = new MapSounds(MapSoundsFormatVersion.v1)
+        {
+            Sounds = { new Sound { Name = "gg_snd_Wind", FilePath = @"Sound\Ambient\Wind.wav", EaxSetting = "" } },
+        };
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(sounds);
+        }
+
+        var file = stream.ToArray();
+        using var map = Small();
+        map.Put(MapSounds.FileName, file);
+        Assert.Equal(["gg_snd_Wind"], map.Terrain.Sounds());
+
+        foreach (byte version in new byte[] { 4, 255 })
+        {
+            file[0] = version;
+            map.Put(MapSounds.FileName, file);
+            Assert.Empty(map.Terrain.Sounds());
+        }
+    }
+
     [InstallFact]
     public void A_camera_is_made_aimed_and_removed()
     {
@@ -146,4 +202,6 @@ public sealed class MarkEditsTests
         Assert.Equal(count, map.State.Cameras.All.Count);
         Assert.False(map.Dirty);
     }
+
+    private static MadeMap Small() => new(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
 }

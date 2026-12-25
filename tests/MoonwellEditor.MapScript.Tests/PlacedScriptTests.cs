@@ -157,6 +157,28 @@ public sealed class PlacedScriptTests
     }
 
     // Likewise.
+    [Fact]
+    public void Two_regions_with_one_number_do_not_keep_the_units_out_of_the_script()
+    {
+        var regions = SmallMap.Regions(regions => regions.AddRange([SmallMap.NewRegion("One"), SmallMap.NewRegion("Two")]));
+        var placed = SmallMap.Save(SmallMap.Script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions).Text!;
+        var units = SmallMap.Units(units =>
+        {
+            units.AddRange([SmallMap.NewUnit("nwgt", 0), SmallMap.NewUnit("hfoo", 1)]);
+            units[^2].WaygateDestinationRegionId = 0;
+        });
+
+        var change = SmallMap.Save(
+            placed,
+            new Dictionary<string, byte[]> { [MapRegions.FileName] = regions, [MapUnits.FileName] = SmallMap.File(MapUnits.FileName) },
+            new Dictionary<string, byte[]> { [MapRegions.FileName] = regions, [MapUnits.FileName] = units },
+            fields: ["nwgt uabi Awrp"]);
+
+        Assert.Empty(change.Notes);
+        Assert.Contains("FourCC(\"hfoo\")", change.Text);
+        Assert.Contains("WaygateSetDestination(u, GetRectCenterX(gg_rct_One), GetRectCenterY(gg_rct_One))", change.Text);
+    }
+
     [Theory]
     [InlineData("Agld", "u = BlzCreateUnitWithSkin(p, FourCC(\"h000\"), 0.0, 0.0, 0.000, FourCC(\"h000\"))\r\nSetResourceAmount(u, 777)")]
     [InlineData("Aegm", "u = BlzCreateUnitWithSkin(p, FourCC(\"h000\"), 0.0, 0.0, 0.000, FourCC(\"h000\"))\r\nSetResourceAmount(u, 777)")]
@@ -353,14 +375,33 @@ public sealed class PlacedScriptTests
             regions.AddRange([SmallMap.NewRegion("Region 000"), SmallMap.NewRegion("Region 001")]);
             (regions[0].WeatherType, regions[0].AmbientSound, regions[0].CameraBlocker) = (WeatherType.Breeze, "gg_snd_Wind", 1);
         });
+        // World Editor makes a variable for every sound of the map.
+        var withSound = "gg_snd_Wind = nil\r\n" + SmallMap.Script;
 
-        var script = SmallMap.Save(SmallMap.Script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions).Text;
+        var script = SmallMap.Save(withSound, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions).Text;
 
         Assert.Matches(
             @"\r\nEnableWeatherEffect\(we, true\)\r\nSetSoundPosition\(gg_snd_Wind, .*\)\r\nRegisterStackedSound\(gg_snd_Wind, .*\)\r\n"
             + @"AddCameraBlocker\(gg_rct_Region_000\)\r\ngg_rct_Region_001 = Rect\(",
             script);
         Assert.Equal(1, Regex.Count(script!, "AddCameraBlocker"));
+    }
+
+    [Fact]
+    public void A_region_with_a_sound_the_script_does_not_have_stays_out_of_it()
+    {
+        var regions = SmallMap.Regions(regions => regions.Add(SmallMap.NewRegion("Hill")));
+        var windy = SmallMap.Regions(regions =>
+        {
+            regions.Add(SmallMap.NewRegion("Hill"));
+            regions[^1].AmbientSound = "gg_snd_Wind";
+        });
+
+        Assert.Empty(SmallMap.Save(SmallMap.Script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), regions).Notes);
+        var change = SmallMap.Save(SmallMap.Script, MapRegions.FileName, SmallMap.File(MapRegions.FileName), windy);
+
+        Assert.Null(change.Text);
+        Assert.Contains("gg_snd_Wind, which it does not have", Assert.Single(change.Notes));
     }
 
     // On a new map the info file's place, which the script has, is not quite that of the start location unit.
@@ -395,6 +436,24 @@ public sealed class PlacedScriptTests
 
         Assert.Empty(change.Notes);
         Assert.Equal(SmallMap.Script, change.Text);
+    }
+
+    // As code that was pasted from another program has them.
+    [Theory]
+    [InlineData("\n", "\r\n")]
+    [InlineData("\r\n", "\n")]
+    public void The_users_own_lines_keep_their_line_ends(string users, string others)
+    {
+        var own = string.Join(users, "function Mine()", "local a = 1", "", "", "return a", "end", "", "");
+        var script = SmallMap.Script.ReplaceLineEndings(others).Replace("function main()", own + "function main()", StringComparison.Ordinal);
+        var (none, first) = (SmallMap.File(MapRegions.FileName), SmallMap.First(MapRegions.FileName));
+
+        var written = SmallMap.Save(script, MapRegions.FileName, none, first).Text!;
+
+        Assert.Contains(others + own + "function main()" + others, written);
+        Assert.StartsWith("gg_rct_Region_000 = nil" + others + "function InitGlobals()" + others, written);
+        Assert.DoesNotContain(users, written.Replace(own, "", StringComparison.Ordinal).Replace(others, "", StringComparison.Ordinal));
+        Assert.Equal(script, SmallMap.Save(written, MapRegions.FileName, first, none).Text);
     }
 
     [Fact]

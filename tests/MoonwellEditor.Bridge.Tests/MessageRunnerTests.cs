@@ -105,6 +105,33 @@ public sealed class MessageRunnerTests
     }
 
     [Fact]
+    public async Task Work_no_page_asked_for_runs_behind_the_messages_that_touch_the_map()
+    {
+        using var held = new ManualResetEventSlim();
+        var ran = new ConcurrentQueue<string>();
+        using var runner = new MessageRunner(
+        [
+            new Holding("first", true, () =>
+            {
+                held.Wait(Soon);
+                ran.Enqueue("first");
+            }),
+        ]);
+
+        runner.Receive("""{"id":1,"command":"first.run"}""", _ => { });
+        var work = runner.Do(() => ran.Enqueue("work"));
+        Assert.Empty(ran);
+        held.Set();
+        await work.WaitAsync(Soon);
+        Assert.Equal(["first", "work"], ran);
+
+        // It fails as the work does, and what comes after it still runs.
+        await Assert.ThrowsAsync<IOException>(() => runner.Do(() => throw new IOException()).WaitAsync(Soon));
+        await runner.Do(() => ran.Enqueue("next")).WaitAsync(Soon);
+        Assert.Equal(["first", "work", "next"], ran);
+    }
+
+    [Fact]
     public async Task A_file_is_found_by_its_address()
     {
         using var runner = new MessageRunner([new Sample()]);

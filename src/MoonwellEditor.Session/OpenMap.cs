@@ -150,7 +150,10 @@ public sealed class OpenMap
         }
 
         Tell([]);
-        return report.Note.Length > 0 ? report : report with { Note = save.Notes };
+
+        // A reason in one can come from Windows or a library, with line ends of its own.
+        var notes = save.Notes.Prepend(report.Note).Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" "));
+        return report with { Note = string.Join('\n', notes) };
     }
 
     /// <summary>

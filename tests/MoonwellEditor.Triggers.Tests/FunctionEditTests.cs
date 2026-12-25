@@ -316,6 +316,44 @@ public sealed class FunctionEditTests
     }
 
     [InstallFact]
+    public void A_code_is_a_number_or_an_id_of_four_characters()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var weather = trial.AddFunction(id, Action, "AddWeatherEffectSaveLast") + "/p1";
+
+        Assert.All(["storm", "RAh", "RA h", "'RAhr'", "RAh'", ""], value => Assert.Equal(
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, weather, ParameterKind.Value, value))));
+        Assert.All([("RAhr", "RAhr"), ("1380018290", "1380018290"), ("+007", "7")], each =>
+        {
+            trial.Set(id, weather, ParameterKind.Value, each.Item1);
+            Assert.Equal(each.Item2, trial.Parameters(id)[1].Value);
+        });
+    }
+
+    // A script has a number for it, which nobody knows.
+    [InstallTheory]
+    [InlineData("smart")]
+    [InlineData("stop")]
+    public void An_order_is_typed_by_its_name_or_number(string name)
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var order = trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareOrderCode") + "/p2";
+
+        trial.Set(id, order, ParameterKind.Value, name);
+
+        var typed = Order();
+        Assert.Equal((ParameterKind.Function, $"(Order({name}))"), (typed.Kind, typed.Text));
+        trial.Set(id, order, ParameterKind.Value, "851971");
+        Assert.Equal((ParameterKind.Value, "851971"), (Order().Kind, Order().Value));
+        Assert.Equal(
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, order, ParameterKind.Value, "")));
+
+        ParameterView Order() => Trial.Parameters(trial.View(id).Conditions[0])[2];
+    }
+
+    [InstallFact]
     public void What_a_parameter_does_not_take_is_refused()
     {
         var trial = new Trial();

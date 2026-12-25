@@ -8,6 +8,7 @@ using War3Net.Build.Extensions;
 using War3Net.Build.Import;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
+using MapCustomTextTriggers = War3Net.Build.Script.MapCustomTextTriggers;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.MapTriggers;
@@ -21,8 +22,12 @@ namespace MoonwellEditor.MapTriggers;
 /// <param name="functions">The game's trigger functions.</param>
 public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions functions) : IMapPart
 {
-    // The scripts that saves have written, each with what it was made from, until a save has written everything.
+    // The scripts that saves have put, until a save has written everything.
     private readonly List<Attempt> _attempts = [];
+
+    // What of the script a save left behind the map's files; and what the save that is running leaves so.
+    private Behind _behind = Behind.Nothing;
+    private Behind _left = Behind.Nothing;
     private TriggerDocument? _document;
     private TriggerState? _saved;
 
@@ -115,16 +120,21 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             }
         }
 
-        // A save that failed may have written the script and not what it was made from.
-        var last = _attempts.FindLast(attempt => Same(attempt.Script, save.Before(attempt.Name)));
+        // A save that failed may have written the script and not what it was made from. The next one starts from the script
+        // before it, as if none had failed: so it takes back what was undone since, and leaves alone what nobody edited.
+        var failed = _attempts.FindLast(attempt => Same(attempt.Script, save.Before(attempt.Name)));
         byte[]? Before(string name) =>
-            last != null && last.Sources.TryGetValue(name, out var bytes) ? bytes : save.Before(name);
+            name == MapCustomTextTriggers.FileName && _behind.Triggers is { } had ? had.Texts
+            : failed != null && failed.Before.TryGetValue(name, out var bytes) ? bytes
+            : save.Before(name);
 
+        _left = _behind;
         var changed = PlacedScript.SourceFiles.Where(name => !Same(Before(name), save.Read(name))).ToHashSet(StringComparer.Ordinal);
-        var edited = _document is { } document && (last != null || !document.State.SameTriggers(_saved!)) ? document : null;
-        if (changed.Count > 0 || edited != null)
+        var has = _behind.Triggers?.State ?? _saved;
+        var edited = _document is { } document && !document.State.SameTriggers(has!) ? document : null;
+        if (failed != null || changed.Count > 0 || edited != null || _behind.Parts.Count > 0)
         {
-            WriteScript(save, Before, changed, edited, last == null ? _saved?.ScriptNames : null);
+            WriteScript(save, Before, changed, edited, has);
         }
     }
 
@@ -133,6 +143,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
     {
         _attempts.Clear();
         _saved = _document?.State;
+        _behind = _left;
     }
 
     private static bool Same(byte[]? one, byte[]? other) =>
@@ -149,11 +160,11 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         return reader.ReadMapInfo();
     }
 
-    // The names are those of the triggers as they were saved; null when the script was made from others.
+    // The state is that of the triggers the script has now.
     private void WriteScript(
-        SaveFiles save, Func<string, byte[]?> before, IReadOnlySet<string> changed, TriggerDocument? triggers, IReadOnlySet<string>? names)
+        SaveFiles save, Func<string, byte[]?> before, IReadOnlySet<string> changed, TriggerDocument? triggers, TriggerState? has)
     {
-        if (ScriptOf(save, triggers != null, out var problem) is not var (info, name, text))
+        if (ScriptOf(save, before, triggers != null, out var problem) is not var (info, name, text))
         {
             if (problem != null)
             {
@@ -163,7 +174,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             return;
         }
 
-        var code = triggers?.Code(info, out problem) is { } made ? made with { Before = names } : null;
+        var code = triggers?.Code(info, out problem, has);
         var objects = new ScriptObjects(map.Part<ObjectsPart>());
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, before) : objects;
         var change = PlacedScript.Write(
@@ -172,7 +183,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             objects.With(save.Read),
             changed,
             code,
-            map.Store.WriteProblem(MapDoodads.FileName) == null);
+            map.Store.WriteProblem(MapDoodads.FileName) == null,
+            _behind.Parts.ToDictionary(part => part.Key, part => SourcesOf(part.Value)));
         foreach (var note in change.Notes)
         {
             save.Note(note);
@@ -188,17 +200,30 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             save.PutAhead(MapDoodads.FileName, doodads);
         }
 
-        if (change.Text is { } written)
+        var files = PlacedScript.SourceFiles.Append(name).ToDictionary(file => file, before);
+        _left = new Behind(
+            change.Behind.ToDictionary(part => part, part => _behind.Parts.GetValueOrDefault(part) ?? files),
+            change.TriggersBehind || problem != null ? (has!, files[MapCustomTextTriggers.FileName]) : null);
+
+        // One that stays as it was is put too: a save that failed may have written another over it.
+        var script = change.Text is { } written ? ScriptFile.BytesOf(written) : before(name)!;
+        if (!Same(script, save.Before(name)))
         {
-            var script = ScriptFile.BytesOf(written);
             save.PutAhead(name, script);
-            _attempts.Add(new Attempt(name, script, PlacedScript.SourceFiles.ToDictionary(file => file, save.Read)));
+            _attempts.Add(new Attempt(name, script, files));
+        }
+
+        ScriptSources SourcesOf(IReadOnlyDictionary<string, byte[]?> made)
+        {
+            byte[]? Read(string file) => made.TryGetValue(file, out var bytes) ? bytes : before(file);
+            return ScriptObjects.Before(map, game, Read).With(Read);
         }
     }
 
-    // The map's info and script as the save has them so far. Null when there is no script to write, with a problem when the
-    // user should hear of it.
-    private (MapInfo Info, string Name, string Text)? ScriptOf(SaveFiles save, bool triggers, out string? problem)
+    // The map's info as the save has it so far, and its script as it was. Null when there is no script to write, with a problem
+    // when the user should hear of it.
+    private (MapInfo Info, string Name, string Text)? ScriptOf(
+        SaveFiles save, Func<string, byte[]?> before, bool triggers, out string? problem)
     {
         MapInfo? info;
         try
@@ -222,13 +247,22 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             return null;
         }
 
-        var text = ScriptFile.TextOf(save.Read(name)!);
+        var text = ScriptFile.TextOf(before(name)!);
         problem = map.Store.WriteProblem(name) ?? (text == null ? Texts.Get("script.encoding", ("name", name)) : null);
         return problem == null ? (info, name, text!) : null;
     }
 
-    // A script a save has put, and the files it was made from.
-    private sealed record Attempt(string Name, byte[] Script, IReadOnlyDictionary<string, byte[]?> Sources);
+    // A script a save has put, and the files as they were before that save and any that failed before it: the script and what it
+    // is made from.
+    private sealed record Attempt(string Name, byte[] Script, IReadOnlyDictionary<string, byte[]?> Before);
+
+    // What of a script is behind the map's files: parts, by what a note calls them, each with the files it was made from, and the
+    // triggers it has with the file of their texts; null when it has the map's.
+    private sealed record Behind(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, byte[]?>> Parts, (TriggerState State, byte[]? Texts)? Triggers)
+    {
+        public static Behind Nothing { get; } = new(new Dictionary<string, IReadOnlyDictionary<string, byte[]?>>(), null);
+    }
 }
 
 /// <summary>What a map's scripts are in.</summary>

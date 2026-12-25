@@ -16,7 +16,17 @@ namespace MoonwellEditor.MapScript;
 /// The map's <c>war3map.doo</c> when it has to change for the script: with a mark on each destructable the script makes now
 /// (<see cref="ScriptMade"/>). Null when it stays as it is saved.
 /// </param>
-public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes, byte[]? Doodads = null);
+public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes, byte[]? Doodads = null)
+{
+    /// <summary>
+    /// The parts left as they were, by what a note calls them. A later save that is told what they were made from can still
+    /// write them, and says again why when it cannot.
+    /// </summary>
+    public IReadOnlyList<string> Behind { get; init; } = [];
+
+    /// <summary>Whether the triggers' code was left out.</summary>
+    public bool TriggersBehind { get; init; }
+}
 
 /// <summary>
 /// The parts of a map's script that World Editor makes from the map's files: placed units and items
@@ -60,13 +70,17 @@ public static partial class PlacedScript
     /// <param name="changed">The names of the files the save writes.</param>
     /// <param name="triggers">The triggers' code, when the save writes it again; null when the script's stays.</param>
     /// <param name="marks">Whether <c>war3map.doo</c> can be changed too.</param>
+    /// <param name="behind">
+    /// What each part that an earlier save left behind was made from, by what a note calls it (<see cref="ScriptChange.Behind"/>).
+    /// </param>
     public static ScriptChange Write(
         string script,
         ScriptSources before,
         ScriptSources after,
         IReadOnlySet<string> changed,
         TriggerCode? triggers = null,
-        bool marks = true)
+        bool marks = true,
+        IReadOnlyDictionary<string, ScriptSources>? behind = null)
     {
         var was = new PlacedFiles(before);
         var now = new PlacedFiles(after);
@@ -77,7 +91,11 @@ public static partial class PlacedScript
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))]);
+            var left = PlacedPart.All.Where(part => part.Files.Any(changed.Contains)).Select(part => part.Title);
+            return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))])
+            {
+                Behind = [.. left.Union(behind?.Keys ?? [])], TriggersBehind = triggers != null,
+            };
         }
 
         // A thing that the triggers do not name any longer loses its variable.
@@ -93,7 +111,8 @@ public static partial class PlacedScript
         var changes = new List<Change>();
         foreach (var part in PlacedPart.All)
         {
-            var newFiles = part.Files.Any(changed.Contains) || (doodads != null && part is DestructablesPart);
+            var late = behind?.GetValueOrDefault(part.Title);
+            var newFiles = late != null || part.Files.Any(changed.Contains) || (doodads != null && part is DestructablesPart);
             if (!newFiles && !otherNames.Exists(part.Makes))
             {
                 continue;
@@ -102,7 +121,7 @@ public static partial class PlacedScript
             try
             {
                 var have = part.Cut(old);
-                var made = part.Write(was, part.NamesIn(old, names));
+                var made = part.Write(late == null ? was : new PlacedFiles(late), part.NamesIn(old, names));
                 var written = part.Write(now, all);
                 if (have.Same(written) || (made.Same(written) && !part.AlwaysFollows(changed)))
                 {
@@ -127,20 +146,31 @@ public static partial class PlacedScript
         if (doodads != null && notes.Find(note => note.Part is DestructablesPart) is { } kept)
         {
             // The script makes the ones it made, so the marks stay on those.
-            var unmarked = Write(script, before, after, changed, triggers, marks: false);
-            return unmarked with { Notes = [.. new[] { kept.Text }.Union(unmarked.Notes)] };
+            var unmarked = Write(script, before, after, changed, triggers, marks: false, behind);
+            return unmarked with
+            {
+                Notes = [.. new[] { kept.Text }.Union(unmarked.Notes)],
+                Behind = [.. unmarked.Behind.Union([kept.Part.Title])],
+            };
         }
 
-        if (triggers != null && Put(result, triggers, now, all) is { } problem)
+        if (triggers != null && Put(result, triggers, now, all) is { } reason)
         {
-            var without = Write(script, before, after, changed, null, marks);
-            return without with { Notes = [.. without.Notes, Texts.Get("script.triggersKept", ("reason", problem))] };
+            var without = Write(script, before, after, changed, null, marks, behind);
+            return without with
+            {
+                Notes = [.. without.Notes, Texts.Get("script.triggersKept", ("reason", reason))],
+                TriggersBehind = true,
+            };
         }
 
         return new ScriptChange(
             result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(),
             [.. notes.Select(note => note.Text), .. triggers?.Notes ?? []],
-            doodads);
+            doodads)
+        {
+            Behind = [.. notes.Select(note => note.Part.Title)],
+        };
     }
 
     /// <summary>
@@ -158,8 +188,8 @@ public static partial class PlacedScript
         return (have.Any || written.Any, difference, difference == null && part.Put(script, written) ? script.ToString() : null);
     }
 
-    // What a part's change can take from the script while something uses it: variables and functions that drop items.
-    [GeneratedRegex(@"(?<!\w)(?:gg_(?:rct|cam|rg|dest)_\w+|(?:ItemTable|Doodad)\d+_DropItems)")]
+    // What code uses that a script may not have: variables, and functions that drop items.
+    [GeneratedRegex(@"(?<!\w)(?:gg_(?:rct|cam|snd|rg|dest)_\w+|(?:ItemTable|Doodad)\d+_DropItems)")]
     private static partial Regex Taken();
 
     // A native that makes a unit or an item, with its type and place, in a line without spaces.
@@ -183,57 +213,86 @@ public static partial class PlacedScript
                 continue;
             }
 
-            var (blamed, name) = Undeclared(script, changes, triggers);
+            var (blamed, name, taken) = Undeclared(script, changes, triggers);
             if (blamed < 0)
             {
                 return script;
             }
 
             var part = changes[blamed].Part;
-            notes.Add(new Note(part, Texts.Get("script.partUsed", ("part", part.Title), ("name", name))));
+            var why = taken
+                ? Texts.Get("script.partUsed", ("part", part.Title), ("name", name))
+                : Texts.Get("script.partNeeds", ("part", part.Title), ("name", name));
+            notes.Add(new Note(part, why));
             changes.RemoveAt(blamed);
         }
     }
 
-    // A change to leave out, and the name it is for: one that takes a name the script still uses, or uses a name whose own
-    // part was not written.
-    private static (int Change, string Name) Undeclared(Script script, List<Change> changes, TriggerCode? triggers)
+    // A change to leave out, and the name it is for: one that takes a name the script still uses, or else uses a name that the
+    // map does not have, or whose own part was not written.
+    private static (int Change, string Name, bool Taken) Undeclared(Script script, List<Change> changes, TriggerCode? triggers)
     {
         if (changes.Count == 0)
         {
-            return (-1, "");
+            return (-1, "", false);
         }
-
-        var declared = new HashSet<string>(StringComparer.Ordinal);
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        var globals = script.GlobalsEnd;
 
         // A save of the triggers writes them again, so what the ones in the script use counts for nothing.
         var again = triggers != null && script.TriggerPlaces() is var (items, code) ? new[] { items, code } : [];
-        for (var i = 0; i < script.Lines.Count; i++)
+        var used = TakenIn(triggers?.Uses(script.Lua) ?? "").ToHashSet(StringComparer.Ordinal);
+        for (var i = script.GlobalsEnd; i < script.Lines.Count; i++)
         {
-            var declares = i < globals || Script.IsFunction(script.Lines[i]);
-            if (declares || !again.Any(range => i >= range.From && i < range.To))
+            if (!Script.IsFunction(script.Lines[i]) && !again.Any(range => i >= range.From && i < range.To))
             {
-                foreach (var name in TakenIn(script.Lines[i]))
-                {
-                    (declares ? declared : used).Add(name);
-                }
+                used.UnionWith(TakenIn(script.Lines[i]));
             }
         }
 
-        used.UnionWith(TakenIn(triggers?.Uses(script.Lua) ?? ""));
-        foreach (var name in used.Except(declared).Order(StringComparer.Ordinal))
+        foreach (var name in used.Except(DeclaredIn(script)).Order(StringComparer.Ordinal))
         {
             var takes = changes.FindIndex(change => Has(change.Made.Declarations, name) && !Has(change.Written.Declarations, name));
             var blamed = takes >= 0 ? takes : changes.FindIndex(change => Has(change.Written.All, name));
             if (blamed >= 0)
             {
-                return (blamed, name);
+                return (blamed, name, takes >= 0);
             }
         }
 
-        return (-1, "");
+        return (-1, "", false);
+    }
+
+    // Why the triggers' code cannot go in, when it uses something the script does not have: null when it has all. The map can
+    // have that all the same, when a save left the part it is in behind before the map was opened: what the part was made from
+    // is not known any more then. What only the user's own code names can be of its own making.
+    private static string? Missing(Script script, TriggerCode triggers, PlacedFiles files, IReadOnlySet<string> names)
+    {
+        var missing = triggers.Needed.Concat(TakenIn(triggers.Uses(script.Lua))).Except(DeclaredIn(script)).ToList();
+        foreach (var part in missing.Count > 0 ? PlacedPart.All : [])
+        {
+            Content written;
+            try
+            {
+                written = part.Write(files, names);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // War3Net throws whatever a broken file makes it throw. Nobody edited this one.
+                continue;
+            }
+
+            if (missing.Find(name => Has(written.Declarations, name)) is { } made)
+            {
+                return Texts.Get("script.missing", ("part", part.Title), ("name", made));
+            }
+        }
+
+        return missing.Find(triggers.Needed.Contains) is { } needed ? Texts.Get("script.notMade", ("name", needed)) : null;
+    }
+
+    private static IEnumerable<string> DeclaredIn(Script script)
+    {
+        var globals = script.GlobalsEnd;
+        return script.Lines.Where((line, i) => i < globals || Script.IsFunction(line)).SelectMany(TakenIn);
     }
 
     private static IEnumerable<string> TakenIn(string text) => Taken().Matches(text).Select(match => match.Value);
@@ -242,16 +301,18 @@ public static partial class PlacedScript
 
     // Puts the triggers' code in, with a variable for each placed thing they name: World Editor makes one only for those. The
     // part for the units and items has set theirs where they are made; where the script's is not World Editor's, each is set
-    // in the line that makes it, or in one after that. Gives why the code cannot go in. The user's text may name what the map
-    // does not have, as in a comment.
+    // in the line that makes it, or in one after that. Gives why the code cannot go in; null when it is in. The user's text may
+    // name what the map does not have, as in a comment.
     private static string? Put(Script script, TriggerCode triggers, PlacedFiles files, IReadOnlySet<string> all)
     {
         // A protected map has its triggers in its script alone, where they would all be lost. The editor before this one wrote
-        // no u behind a name that ends in a _.
+        // no u behind a name that ends in a _. When the script has the triggers from before those in the files, as those could
+        // not be written, only their number tells: names change, and a protected map has far fewer in its files.
         if (triggers.Before is { } known)
         {
             var has = script.Variables("gg_trg_").Select(at => Script.NameIn(script.Lines[at])).ToList();
-            if (has.Count(name => known.Contains(name) || known.Contains(name + "u")) * 2 < has.Count)
+            var ours = triggers.BeforeUnwritten ? known.Count : has.Count(name => known.Contains(name) || known.Contains(name + "u"));
+            if (ours * 2 < has.Count)
             {
                 return Texts.Get("script.triggersLost");
             }
@@ -273,6 +334,11 @@ public static partial class PlacedScript
         foreach (var name in named.Except(all).Except(declared).Order(StringComparer.Ordinal))
         {
             Declare(script, name, files, named);
+        }
+
+        if (Missing(script, triggers, files, all) is { } missing)
+        {
+            return missing;
         }
 
         if (!script.PutTriggers(triggers))

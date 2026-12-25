@@ -372,8 +372,9 @@ public sealed partial class TriggerEdits
     private void Insert(List<TriggerItem> items, int parent, int index)
     {
         var inside = State.Live.Where(item => item.ParentId == parent && item.Id != parent).ToList();
+        index = Math.Max(index, 0);
         _items.InsertRange(
-            index < inside.Count ? _items.IndexOf(inside[Math.Max(index, 0)]) : _items.IndexOf(WithInside(parent)[^1]) + 1,
+            index < inside.Count ? _items.IndexOf(inside[index]) : _items.IndexOf(WithInside(parent)[^1]) + 1,
             items);
     }
 

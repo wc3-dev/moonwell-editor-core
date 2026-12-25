@@ -1,6 +1,8 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using War3Net.Build.Common;
 using War3Net.Build.Info;
+using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
 
@@ -51,8 +53,55 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
                 [.. table.UnitSets.Select(set => new GroupLine(set.Chance, [.. set.UnitIds.Select(Chances.IdOf)]))])),
         ]);
 
-    /// <summary>Gives the map other tables.</summary>
-    internal static void Set(TerrainEdit edit, MapTables tables) => edit.SetInfo(info =>
+    /// <summary>Whether there is an item table with a number.</summary>
+    internal bool Has(int table) => Items.Any(each => each.Number == table);
+
+    /// <summary>Whether there is a random group with a number, and it has a position.</summary>
+    internal bool Has(int group, int position) =>
+        Groups.Any(each => each.Number == group && position >= 0 && position < each.Positions.Count);
+
+    /// <summary>Whether a thing drops from an item table, or is picked from a random group, that is not there.</summary>
+    internal bool Lacks(WidgetData thing) => LacksDrops(thing) || LacksPick(thing);
+
+    /// <summary>
+    /// Takes from a thing what it had of a table that is not there. It drops nothing then, or is picked from all there is.
+    /// </summary>
+    internal void Fit(WidgetData thing)
+    {
+        if (LacksDrops(thing))
+        {
+            thing.MapItemTableId = -1;
+            Properties.Mark(thing);
+        }
+
+        if (LacksPick(thing))
+        {
+            ((UnitData)thing).RandomData = new RandomUnitAny { Level = -1, Class = ItemClass.Any };
+        }
+    }
+
+    /// <summary>Gives the map other tables. What a thing had of one that goes it loses in the same edit.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: two have one number, or one has none.</exception>
+    internal static void Set(TerrainEdit edit, MapTables tables)
+    {
+        // A thing names the one it uses by its number.
+        foreach (var numbers in new[] { tables.Items.Select(table => table.Number), tables.Groups.Select(group => group.Number) })
+        {
+            if (numbers.Any(number => number < 0) || numbers.Distinct().Count() < numbers.Count())
+            {
+                throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.tableNumbers"));
+            }
+        }
+
+        SetInfo(edit, tables);
+        ThingEdits.Each(edit, edit.State.Things.All.Where(thing => tables.Lacks(thing.Value)).Select(thing => thing.Key), tables.Fit);
+    }
+
+    private bool LacksDrops(WidgetData thing) => thing.MapItemTableId >= 0 && !Has(thing.MapItemTableId);
+
+    private bool LacksPick(WidgetData thing) => thing is UnitData { RandomData: RandomUnitGlobalTable pick } && !Has(pick.TableId, pick.Column);
+
+    private static void SetInfo(TerrainEdit edit, MapTables tables) => edit.SetInfo(info =>
     {
         // A file of before there were such tables has none, and cannot hold them.
         if (info.RandomItemTables == null || info.RandomUnitTables == null)

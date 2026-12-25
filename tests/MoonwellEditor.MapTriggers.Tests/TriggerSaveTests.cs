@@ -302,7 +302,7 @@ public sealed class TriggerSaveTests
         using var map = EditedMap.Unpacked(WarChasers);
         AddTrigger(map);
 
-        Assert.Throws<RefusedException>(() => WithLocked(map, "war3map.j", map.Map.Save));
+        map.FailToSave("war3map.j");
 
         Assert.True(map.Map.State().Dirty);
         map.Map.Save();
@@ -320,7 +320,7 @@ public sealed class TriggerSaveTests
         map.Map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
         Name(map, trigger, map.FreeUnit());
 
-        Assert.Throws<RefusedException>(() => WithLocked(map, "war3map.wtg", map.Map.Save));
+        map.FailToSave("war3map.wtg");
         Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script);
         while (map.Map.Undo())
         {
@@ -329,7 +329,7 @@ public sealed class TriggerSaveTests
         Assert.True(map.Map.State().Dirty);
         Assert.Equal("", map.Map.Save().Note);
 
-        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+        Assert.Equal(script, map.Script);
         Assert.False(map.Map.State().Dirty);
     }
 
@@ -432,14 +432,6 @@ public sealed class TriggerSaveTests
             edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "KillUnit");
             edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, unit);
         });
-    }
-
-    private static T WithLocked<T>(EditedMap map, string file, Func<T> run)
-    {
-        using (File.Open(Path.Combine(map.Location, file), FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            return run();
-        }
     }
 
     private static CardPlace? PlaceOf(EditedMap map, TreeItem item) =>
