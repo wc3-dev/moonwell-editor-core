@@ -17,6 +17,8 @@
   {"ok":true,"result":[]},
   {"command":"map.startup","args":{}},
   {"ok":true,"result":null},
+  {"command":"play.state","args":{}},
+  {"ok":true,"result":{"running":false,"code":null}},
   {"command":"map.open","args":{"path":"C:\\Maps\\Sample","discard":false}},
   {"event":"map.changed","payload":{"dirty":false,"canUndo":false,"canRedo":false,"parts":{"objects":{"version":1,"changes":0},"strings":{"version":2,"changes":0},"terrain":{"version":3,"changes":0},"triggers":{"version":4,"changes":0}}}},
   {"ok":true,"result":{"name":"Sample","path":"C:\\Maps\\Sample","archive":false,"title":"Small Terrain","expansion":true,"options":{"dataSet":"Default","dataVersion":"Reign of Chaos","values":"custom_v0","objects":"custom_v0"},"problems":[]}},

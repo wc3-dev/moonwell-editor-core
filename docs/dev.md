@@ -18,6 +18,7 @@ file is the list of what a module may use.
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
+| Play | The open map played in the game, as a copy of it | Session, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -29,7 +30,7 @@ browser.
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
 terrain (`terrain`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
-window (`window`), and the terminal's shells (`terminal`). Each is one class that derives from `Subject` in its own module, and
+window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives from `Subject` in its own module, and
 lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
@@ -86,6 +87,18 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   has started; its end (`terminal.exit`) comes after all it printed.
 - **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
   before it. The rest end with the core.
+
+## Playing the map
+
+`play.start` writes a copy of the open map with the edits that are not saved (`OpenMap.Copy`), and starts the game with it.
+
+- **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
+  (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
+  black one, as the game ends without.
+- **It is started with no window mode.** The game would keep it as the player's own.
+- **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
+  is played again, and one that it did not start is left alone and the map not played.
+- **The game goes on when the editor closes.** The tests hand over a game of their own (`EditorHost.Warcraft`).
 
 ## The open map
 

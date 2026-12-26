@@ -17,6 +17,8 @@
   {"ok":true,"result":[]},
   {"command":"map.startup","args":{}},
   {"ok":true,"result":null},
+  {"command":"play.state","args":{}},
+  {"ok":true,"result":{"running":false,"code":null}},
   {"command":"map.ask","args":{"archive":false}},
   {"ok":false,"error":{"code":"noDialogs","message":"There is no window to ask in: give the path."}},
   {"command":"map.open","args":{"path":"C:\\Maps\\Sample","discard":false}},

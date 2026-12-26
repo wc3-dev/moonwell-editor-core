@@ -3,6 +3,7 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
+using MoonwellEditor.Play;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
 using MoonwellEditor.Terminal;
@@ -53,6 +54,7 @@ public sealed class EditorCore : IDisposable
             new TerrainSubject(_map),
             new TriggersSubject(_map, _functions),
             _terminal,
+            new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
         ];
         _runner = new MessageRunner(Subjects);
     }

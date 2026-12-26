@@ -220,6 +220,20 @@ export type Bridge = {
     files: Record<never, never>;
     errors: TerminalError;
   };
+  /** Plays the open map in the game. The game gets a copy, with the edits that are not saved, so the map itself is not written. A copy is an archive in a short path besides: the game opens no map that is a folder, nor one whose path is long. */
+  play: {
+    commands: {
+      start: { args: Record<string, never>; answer: PlayStarted };
+      state: { args: Record<string, never>; answer: PlayState };
+      stop: { args: Record<string, never>; answer: null };
+    };
+    tells: Record<never, never>;
+    events: {
+      changed: PlayState;
+    };
+    files: Record<never, never>;
+    errors: PlayError | MapError;
+  };
 };
 
 /** Every code a message can be refused with. */
@@ -1580,6 +1594,23 @@ export type PlacedThing = {
   fileFacing: number | null;
   /** The room it takes up; null for a thing that others can stand in. */
   body: Body | null;
+};
+
+/** Why the map is not played. */
+export type PlayError = "noGame" | "gameOpen" | "noCopy" | "notStarted";
+
+/** A game that was started. */
+export type PlayStarted = {
+  /** What the user should know about the copy, as SaveReport.Note has it of a save; empty for nothing. */
+  note: string;
+};
+
+/** Whether a game runs that the editor started. */
+export type PlayState = {
+  /** Whether it runs. */
+  running: boolean;
+  /** The exit code of one that ended by itself just now; null for any other. */
+  code: number | null;
 };
 
 /** One of the map's random groups: the game picks one line for all the things placed from it. */

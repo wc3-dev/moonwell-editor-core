@@ -142,6 +142,7 @@ public static class Samples
         await page.Ask("map.current");
         await page.Ask("settings.recentMaps");
         await page.Ask("map.startup");
+        await page.Ask("play.state");
     }
 
     // What the page a map opens on asks.
