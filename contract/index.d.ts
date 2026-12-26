@@ -155,7 +155,7 @@ export type Bridge = {
       sounds: { args: Record<string, never>; answer: string[] };
       stroke: { args: StrokeArgs; answer: null };
       tables: { args: Record<string, never>; answer: MapTables };
-      things: { args: ViewArgs; answer: PlacedThing[] };
+      things: { args: ViewArgs; answer: ThingTable };
       tileset: { args: ViewArgs; answer: TilesetView };
       turn: { args: TurnArgs; answer: null };
       weathers: { args: Record<string, never>; answer: WeatherKind[] };
@@ -163,8 +163,9 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: {
-      ground: GroundArgs;
+      ground: DrawingArgs;
       pathing: Record<string, never>;
+      things: DrawingArgs;
     };
     errors: TerrainError | MapError;
   };
@@ -271,6 +272,10 @@ export declare const settingsRules: {
   readonly gameFolder: string;
   /** In `settings.json`, whether the last map opens at start. */
   readonly reopenLastMap: string;
+  /** In `settings.json`, the graphics mode maps are shown in: `sd`, `hd` or `de`. */
+  readonly graphicsMode: string;
+  /** The graphics mode when none is chosen. */
+  readonly defaultGraphicsMode: string;
   /** In `settings.json`, the size of the whole page in percent, one of SettingsRules.Scales. */
   readonly scale: string;
   /** The sizes the page can have, in percent. */
@@ -821,6 +826,12 @@ export type CurrentMap = {
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
 
+/** What `/terrain/ground` and `/terrain/things` take: a scene, as long as it is one of the last few asked for. The things are what `terrain.things` answers. */
+export type DrawingArgs = {
+  /** The scene's `ground`. */
+  number: number;
+};
+
 /** A set of what a thing drops: the game drops one item of each. */
 export type DropSet = {
   /** The items and their chances. */
@@ -905,6 +916,8 @@ export type FileArgs = {
   mode?: GraphicsMode;
   /** The letter of the tileset it is shown on, which has some files of its own; none for the plain file. */
   tileset?: string | null;
+  /** Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is. */
+  side?: number | null;
 };
 
 /** What `settings.forgetMap` takes. */
@@ -1003,12 +1016,6 @@ export type GameDataState = {
 
 /** A graphics mode of the game, which has files and some values of its own. */
 export type GraphicsMode = "sd" | "hd" | "de";
-
-/** What `/terrain/ground` takes: a scene's ground, as long as it is one of the last few asked for. */
-export type GroundArgs = {
-  /** The scene's `ground`. */
-  number: number;
-};
 
 /** A picture that lies on the ground, whatever its shape, with its middle under what it belongs to. */
 export type GroundPicture = {
@@ -1908,13 +1915,13 @@ export type ScaleArgs = {
   percent: number;
 };
 
-/** What the map view draws in a graphics mode, but for the placed things (`terrain.things`) and the ground's corners and tiles, which go as bytes. */
+/** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */
 export type Scene = {
   /** The mode it is drawn in: the one asked for, or another when the map does not have that. */
   mode: GraphicsMode;
   /** The number of the last change it has: `terrain.changes` gives those since then. */
   number: number;
-  /** The number `/terrain/ground` gives this scene's ground by. */
+  /** The number `/terrain/ground` gives this scene's ground by, and `/terrain/things` what is placed on it. */
   ground: number;
   /** Corners a row; 0 when the map has no terrain. */
   columns: number;
@@ -2362,7 +2369,7 @@ export type TerminalStarted = {
 export type TerrainChanges = {
   /** The number of the last change, for the page to ask with the next time. */
   number: number;
-  /** The whole scene, when the ground is another one (of another size, tileset or list of tiles) or this is the first time. */
+  /** The whole scene, with its ground and its things (Scene.Ground), when the ground is another one (of another size, tileset or list of tiles) or the changes since are not known any more. There is nothing else then. */
   scene: Scene | null;
   /** The bytes of the corners changed and the tiles round them (GroundRules). */
   ground: string | null;
@@ -2370,8 +2377,6 @@ export type TerrainChanges = {
   cliffs: CliffPatch | null;
   /** The pathing there. */
   pathing: PathingPatch | null;
-  /** Whether Things are all there are. */
-  allThings: boolean;
   /** The placed things that are new, or drawn another way. */
   things: PlacedThing[];
   /** The numbers of those that are not on the map any more. */
@@ -2413,6 +2418,38 @@ export type ThemeText = {
 
 /** What kind of thing is placed. */
 export type ThingKind = "unit" | "item" | "startLocation" | "destructable" | "doodad";
+
+/** What a placed thing has that others can have too: PlacedThing says what each is. */
+export type ThingLook = {
+  /** What it is. */
+  kind: ThingKind;
+  /** Its type's id. */
+  typeId: string;
+  /** Its type's name. */
+  name: string;
+  /** Its model's path. */
+  model: string;
+  /** The texture its model's replaceable texture takes; null for none. */
+  texture: string | null;
+  /** The player whose colour its team colour takes; -1 for none. */
+  player: number;
+  /** The player who owns it; -1 for none. */
+  owner: number;
+  /** Its tint, 0xRRGGBB. */
+  tint: number;
+  /** Which of its model's shapes it is. */
+  variation: number;
+  /** Its shadow image in Classic; null for none. */
+  shadow: UnitShadow | null;
+  /** Whether it is a destructable placed dead. */
+  dead: boolean;
+  /** The words its animations have in their names beside `stand`. */
+  animation: string;
+  /** The picture it lays on the ground under it; null for none. */
+  under: GroundPicture | null;
+  /** The room it takes up; null for none. */
+  body: Body | null;
+};
 
 /** Everything World Editor's dialog for a placed thing shows. */
 export type ThingProperties = {
@@ -2492,6 +2529,42 @@ export type ThingSpot = {
   x: number;
   /** Where it goes. */
   y: number;
+};
+
+/** All placed things, in less room than one by one: a map has many thousands, and most of what one has others have too. So that is there once, and the rest by columns, each with a value a thing. A map's 14,000 trees and doodads took 5.5 MB one by one, and longer to cross the bridge than to be worked out (measured 2026-12-26). */
+export type ThingTable = {
+  /** What the things have that others can have too, each once. */
+  looks: ThingLook[];
+  /** Where in Looks each thing's is. */
+  look: number[];
+  /** The things' numbers, PlacedThing.Number. */
+  number: number[];
+  /** The names triggers use for them; empty for one without. */
+  ref: string[];
+  /** Where they stand. */
+  x: number[];
+  /** Where they stand. */
+  y: number[];
+  /** Where they stand. */
+  z: number[];
+  /** Their facings. */
+  facing: number[];
+  /** Their scales along x. */
+  scaleX: number[];
+  /** Their scales along y. */
+  scaleY: number[];
+  /** Their scales along z. */
+  scaleZ: number[];
+  /** How far they are turned about their own x. */
+  roll: number[];
+  /** How far they are turned about their own y. */
+  pitch: number[];
+  /** How far their selection circles are across. */
+  circle: number[];
+  /** The scales the map has for them. */
+  scale: number[];
+  /** The facings the map has for them; Facing again for one without. */
+  fileFacing: number[];
 };
 
 /** A value of a placed thing that can be set (ThingValues). */

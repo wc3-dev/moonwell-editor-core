@@ -31,10 +31,12 @@ public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
     private async Task<PageFile?> File(FileArgs args)
     {
         await assets.Loading;
-        return await Task.Run(() => assets.File(args.Path, args.Mode, args.Tileset)) is { } bytes
-            ? new PageFile("application/octet-stream", bytes)
-            : null;
+        return await Task.Run(() => Find(args)) is { } bytes ? new PageFile("application/octet-stream", bytes) : null;
     }
+
+    private byte[]? Find(FileArgs args) => args.Side is { } side
+        ? assets.Short(args.Path, args.Mode, args.Tileset, side)
+        : assets.File(args.Path, args.Mode, args.Tileset);
 }
 
 /// <summary>The game's files to pick from for a field.</summary>
@@ -51,4 +53,7 @@ public sealed record IconArgs(string Path, GraphicsMode Mode = GraphicsMode.De);
 /// <param name="Path">Its path as object data writes it (<c>units\human\Footman\Footman.mdl</c>).</param>
 /// <param name="Mode">The graphics mode it is shown in.</param>
 /// <param name="Tileset">The letter of the tileset it is shown on, which has some files of its own; none for the plain file.</param>
-public sealed record FileArgs(string Path, GraphicsMode Mode = GraphicsMode.De, string? Tileset = null);
+/// <param name="Side">
+/// Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is.
+/// </param>
+public sealed record FileArgs(string Path, GraphicsMode Mode = GraphicsMode.De, string? Tileset = null, int? Side = null);

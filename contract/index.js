@@ -4,6 +4,8 @@ export const settingsRules = Object.freeze({
   writable: "^(?:settings\\.json|hotkeys\\.json|themes/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.json|schemas/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.schema\\.json)(?![\\s\\S])",
   gameFolder: "game.folder",
   reopenLastMap: "editor.reopenLastMap",
+  graphicsMode: "game.graphicsMode",
+  defaultGraphicsMode: "de",
   scale: "appearance.uiScale",
   scales: [80,100,120],
   defaultScale: 100,

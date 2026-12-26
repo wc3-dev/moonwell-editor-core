@@ -19,12 +19,16 @@ namespace MoonwellEditor.Core;
 /// </summary>
 public sealed class EditorCore : IDisposable
 {
+    // How long after a map was opened it is made ready for the other graphics modes.
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(1.5);
+
     private readonly EditorHost _host;
     private readonly SettingsFolder _settings;
     private readonly GameAssets _assets;
     private readonly GameDataSubject _game;
     private readonly GameFunctions _functions;
     private readonly MapSubject _map;
+    private readonly TerrainSubject _terrain;
     private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
@@ -35,13 +39,15 @@ public sealed class EditorCore : IDisposable
         _host = host;
         _settings = new SettingsFolder(host.SettingsFolder);
         _settings.GameFolderChanged += ChangeGame;
-        _assets = new GameAssets(() => _map!.Current?.Store);
+        _assets = new GameAssets(() => _map!.Nearest?.Store);
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
         _functions = new GameFunctions(_game.Need, _assets.OfGame);
         _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
+        _map.Opened += () => _ = DrawAhead(_map.Need());
         _map.Changed += state => _dirty = state.Dirty;
+        _terrain = new TerrainSubject(_map);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
@@ -52,7 +58,7 @@ public sealed class EditorCore : IDisposable
             _map,
             new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
-            new TerrainSubject(_map),
+            _terrain,
             new LightSubject(_map, _assets, host.Dialogs),
             new TriggersSubject(_map, _functions),
             _terminal,
@@ -87,6 +93,7 @@ public sealed class EditorCore : IDisposable
         if ((_host.GameExport ?? _host.GameFolder ?? _settings.GameFolder ?? GameInstall.Find()) is { } folder)
         {
             _game.Load(folder);
+            _ = ReadAhead();
         }
 
         return _game.Loading;
@@ -124,6 +131,46 @@ public sealed class EditorCore : IDisposable
         return new About(
             host.Version ?? VersionOf(typeof(EditorCore)), VersionOf(typeof(GameInstall)), Environment.Version.ToString(), host.Browser);
     }
+
+    // The page takes about as long to load as the first map to be read and drawn, so neither waits for the other.
+    private async Task ReadAhead()
+    {
+        await _game.Loading;
+        await _runner.Do(() =>
+        {
+            if (_game.State.Loaded)
+            {
+                _map.ReadAhead(map => map.Part<TerrainPart>().DrawAhead(Mode));
+            }
+        });
+    }
+
+    // Makes what the page needs to draw a map before it asks: as soon as the map is open, and for the other graphics modes once
+    // the page is likely done with this one. Each is a turn of its own, so messages that come meanwhile wait for one at most.
+    private async Task DrawAhead(OpenMap map)
+    {
+        var mode = Mode;
+        await Draw(mode);
+        await Task.Delay(Pause);
+
+        // Definitive Edition first, which has most to load once it is switched to.
+        foreach (var other in Enum.GetValues<GraphicsMode>().OrderDescending().Where(other => other != mode))
+        {
+            await Draw(other);
+        }
+
+        Task Draw(GraphicsMode of) => _runner.Do(() =>
+        {
+            if (_map.Current == map)
+            {
+                map.Part<TerrainPart>().DrawAhead(of);
+            }
+        });
+    }
+
+    // The mode the page shows maps in, as far as is known before it asks for one.
+    private GraphicsMode Mode => _terrain.Mode
+        ?? (Enum.TryParse<GraphicsMode>(_settings.GraphicsMode, ignoreCase: true, out var chosen) ? chosen : GraphicsMode.De);
 
     // The map the program was started with, else the last one when the user wants that and it is still there.
     private string? FirstMap() =>

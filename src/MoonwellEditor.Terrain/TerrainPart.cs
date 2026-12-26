@@ -23,6 +23,10 @@ public sealed class TerrainPart : IMapPart
     private readonly Lazy<TerrainFiles> _files;
     private readonly Lazy<TerrainState> _state;
     private readonly Lazy<TerrainOutputs> _outputs;
+
+    // What was made to be drawn, by the graphics mode, and the versions of the map's other parts it was made of. An edit of the
+    // terrain drops them all.
+    private readonly Dictionary<GraphicsMode, ((int Objects, int Strings, int Light) Of, Drawing Drawing)> _drawings = [];
     private bool _held;
 
     /// <summary>The terrain of a map, not read yet.</summary>
@@ -124,13 +128,36 @@ public sealed class TerrainPart : IMapPart
     /// <summary>What the tools for the ground offer, where the map is shown in the graphics mode chosen.</summary>
     internal Palette Palette(GraphicsMode chosen) => State.Types.For(State.NeedGround().Terrain, Shown(chosen));
 
-    /// <summary>The scene of the map in the graphics mode chosen, its <see cref="Scene.Ground"/> still 0, and its ground's bytes.</summary>
-    internal (Scene Scene, byte[] Ground) Scene(GraphicsMode chosen)
+    /// <summary>
+    /// What the page draws the map from in the graphics mode chosen. It is made once, and again only when the map is another one
+    /// since, so it can be made before the page asks for it.
+    /// </summary>
+    internal Drawing Drawn(GraphicsMode chosen)
     {
-        // Of a file that is there but cannot be read, the problems say so already.
-        var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
-        IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
-        return Terrain.Scene.Of(State, problems, _game, Shown(chosen), Log.Number, OwnLights);
+        var mode = Shown(chosen);
+        var now = (_map.VersionOf(_map.Part<ObjectsPart>()), _map.VersionOf(_map.Strings), _map.VersionOf(_map.Part<LightPart>()));
+        if (!_drawings.TryGetValue(mode, out var made) || made.Of != now)
+        {
+            made = _drawings[mode] = (now, Draw(mode));
+        }
+
+        return made.Drawing;
+    }
+
+    /// <summary>
+    /// Makes what the page will ask for once it draws the map in the graphics mode chosen. Whatever goes wrong, the page is told
+    /// when it asks.
+    /// </summary>
+    public void DrawAhead(GraphicsMode chosen)
+    {
+        try
+        {
+            Drawn(chosen);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // As above.
+        }
     }
 
     /// <summary>What lights the map at an hour of the day, where it is shown in the graphics mode chosen.</summary>
@@ -139,11 +166,7 @@ public sealed class TerrainPart : IMapPart
         : new SceneLights(DayLights.Default, DayLights.Default);
 
     /// <summary>The placed things as they look where the map is shown in the graphics mode chosen.</summary>
-    internal IReadOnlyList<PlacedThing> Things(GraphicsMode chosen)
-    {
-        var placed = new PlacedThings(State.LooksIn(Shown(chosen)), State.Grid, State.Ground?.Cells);
-        return [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
-    }
+    internal IReadOnlyList<PlacedThing> Things(GraphicsMode chosen) => AllOf(Placed(Shown(chosen)));
 
     /// <summary>What the page needs of a type to place it.</summary>
     internal PlaceType PlaceType(PlaceTypeArgs args) => Terrain.PlaceType.Of(State, Shown(args.Mode), args);
@@ -191,18 +214,50 @@ public sealed class TerrainPart : IMapPart
         return [];
     }
 
-    /// <summary>What has changed since one of the changes, by its number.</summary>
-    internal (TerrainChanges Changes, byte[]? Ground) Since(int number, GraphicsMode chosen)
+    /// <summary>What has changed since one of the changes, by its number, and what to draw where that is a whole scene.</summary>
+    internal (TerrainChanges Changes, Drawing? Drawing) Since(int number, GraphicsMode chosen)
     {
         var steps = Log.Since(number);
-        var (scene, ground) = steps == null || steps.Any(step => step.Ground != null) ? Scene(chosen) : (null, null);
-        return (TerrainChanges.Of(State, steps, scene, Shown(chosen), Log.Number), ground);
+        var drawing = steps == null || steps.Any(step => step.Ground != null) ? Drawn(chosen) : null;
+        return (TerrainChanges.Of(State, steps ?? [], drawing?.Scene, Shown(chosen), Log.Number), drawing);
     }
 
     /// <summary>The bytes of its pathing.</summary>
     internal byte[] Pathing() => PathingBytes.Write(State.Ground);
 
     private OwnLights OwnLights => _map.Part<LightPart>().Models;
+
+    private Drawing Draw(GraphicsMode mode)
+    {
+        // Of a file that is there but cannot be read, the problems say so already.
+        var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
+        IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
+
+        // The things and the ground take about as long, so both are made at once. What each needs of the state is not the
+        // other's: the ground takes the types' looks only once it has waited for the shadows.
+        var placed = Placed(mode);
+        var things = Task.Run(() => AllOf(placed));
+        try
+        {
+            var (scene, ground) = Terrain.Scene.Of(State, problems, _game, mode, Log.Number, OwnLights, () =>
+            {
+                things.GetAwaiter().GetResult();
+                return placed.Cast;
+            });
+            var all = things.GetAwaiter().GetResult();
+            // They are the map's no more, so they can be written while the map is worked on.
+            return new Drawing(scene, ground, Task.Run(() => ThingTable.Of(all).ToBytes()));
+        }
+        finally
+        {
+            // No edit may come while they are still made.
+            Task.WaitAny(things);
+        }
+    }
+
+    private PlacedThings Placed(GraphicsMode mode) => new(State.LooksIn(mode), State.Grid, State.Ground?.Cells);
+
+    private List<PlacedThing> AllOf(PlacedThings placed) => [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
 
     // The mode the map is shown in to a player who chose one.
     private GraphicsMode Shown(GraphicsMode chosen) => MapModes.Shown(State.Info, chosen);
@@ -232,6 +287,7 @@ public sealed class TerrainPart : IMapPart
     {
         _outputs.Value.Changed(step);
         Log.Add(step);
+        _drawings.Clear();
     }
 
     // The names in the script of what a step renamed or gave another type, by those before. A name that something else on the map

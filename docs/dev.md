@@ -166,12 +166,13 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 (Definitive Edition).
 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
-- `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out. It is asked for by the number the
-  scene has; the last few are kept.
-- `terrain.lights`: what lights the map at an hour of the day. The scene has that at noon. It depends on the version of a part of
-  its own, `light`.
-- `terrain.things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
+- `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out.
+- `/terrain/things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
   selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
+  What many things have alike is in it once (`ThingTable`). `terrain.things` answers the same, for when only the objects changed.
+
+The two files are asked for by the number the scene has; the last few are kept. `terrain.lights` has what lights the map at another
+hour of the day than the scene's, which is noon. It depends on the version of a part of its own, `light`.
 
 A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.
@@ -181,6 +182,20 @@ Textures and models come from `/assets/file`: the map's own file first, then the
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it at an hour, `Water`
 how the water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
+
+### How it shows soon
+
+A map in Definitive Edition has a thousand megabytes of textures, and the user is to see it at once.
+
+- **What a map is drawn from is made before the page asks** (`EditorCore.DrawAhead`): as soon as the map is open, and a bit later
+  for the other graphics modes, so a switch finds it ready. `TerrainPart.Drawn` keeps it for each mode until an edit.
+- **The map to open first is read while the page loads** (`MapSubject.ReadAhead`), beside the line of the map's commands: none of
+  them reaches it before `map.open`, and that waits until it is read.
+- **A texture comes in two parts.** With `side`, `/assets/file` leaves out the images of a DDS that are longer (`ShortDds`). The
+  header stays as it was, so the page knows by the length what is missing. It shows what is there, and asks for the whole later.
+- **Only what is asked for is unpacked** (`PackedFiles`). The game's storage has its files in pieces of 256 KB, each packed by
+  itself. Where a file is, `Moonwell.GameData` knows but does not tell, so `PackedFiles` reads its private fields. A version of
+  that package with other fields would only make the editor slow, as Moonwell then reads each file whole: a test fails on it.
 
 ## The terrain as it is edited
 

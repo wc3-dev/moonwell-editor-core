@@ -150,6 +150,7 @@ public static class Samples
     {
         await page.Ask("terrain.scene", new { mode = "de" });
         await page.Load("/terrain/ground", "?number=1");
+        await page.Load("/terrain/things", "?number=1");
         await page.Ask("terrain.things", new { mode = "de" });
         await page.Ask("terrain.tables");
     }

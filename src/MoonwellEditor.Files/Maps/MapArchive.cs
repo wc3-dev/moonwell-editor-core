@@ -97,7 +97,7 @@ public sealed class MapArchive : IMapStore
             return bytes;
         }
 
-        return _contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? Load(Path, [name]).Files[name] : null;
+        return _contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? ReadAlone(Path, name) : null;
     }
 
     /// <summary>
@@ -590,6 +590,21 @@ public sealed class MapArchive : IMapStore
     // a file it cannot read) keeps the map from other programs. Through a BufferedStream it reads the file plainly.
     private static BufferedStream OpenRead(string path, FileShare share) =>
         new(new FileStream(path, FileMode.Open, FileAccess.Read, share), 64 * 1024);
+
+    // One file of the archive at path, without what else Load reads: a map can have thousands of imports, each read by itself.
+    private static byte[]? ReadAlone(string path, string name)
+    {
+        using var stream = OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            using var archive = MpqArchive.Open(stream);
+            return ReadFile(archive, name);
+        }
+        catch (Exception e)
+        {
+            throw new MapArchiveException(path, e.Message, e);
+        }
+    }
 
     // Reads the archive at path: its stamp (taken first, so a change made while reading is seen later), the bytes
     // before the MPQ header, the names of its files, and the bytes of the files named (null for one it does not have).
