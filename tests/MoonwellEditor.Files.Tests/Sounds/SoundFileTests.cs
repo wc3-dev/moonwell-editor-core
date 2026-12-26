@@ -46,20 +46,34 @@ public class SoundFileTests
         Assert.Equal(new SoundFile(SoundFormat.Flac, 2500), SoundFile.Read([.. tag, .. file]));
     }
 
-    [Fact]
-    public void An_mp3_says_how_many_frames_it_has_or_they_are_counted()
+    // The game's and World Editor's (3.0.1.24371) lengths of files made with ffmpeg: the first frame, the file's size without its tag.
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFB, 0x60, 0xC0 }, 24_294, 2455)] // 80 kilobits: 93 frames of 261 or 262 bytes
+    [InlineData(new byte[] { 0xFF, 0xFB, 0x80, 0xC0 }, 1_162_240, 82_991)] // 112 kilobits: 3178 of 365 or 366
+    [InlineData(new byte[] { 0xFF, 0xFB, 0x94, 0x00 }, 117_504, 7368)] // 48000 samples a second: 306 of 384
+    [InlineData(new byte[] { 0xFF, 0xF3, 0x80, 0xC4 }, 58_932, 7444)] // MPEG 2, 22050 samples a second: 282 of 208 or 209
+    public void An_mp3_is_as_long_as_the_game_works_out_from_its_first_frame(byte[] frame, int size, int milliseconds)
     {
-        // 128 kilobits and 44100 samples a second: 417 bytes a frame.
-        var frame = new byte[417];
-        new byte[] { 0xFF, 0xFB, 0x90, 0x00 }.CopyTo(frame, 0);
-        byte[] counted = [.. Enumerable.Repeat(frame, 10).SelectMany(each => each)];
-        Assert.Equal(new SoundFile(SoundFormat.Mp3, 261), SoundFile.Read(counted)); // 10 * 1152 / 44100
+        var file = new byte[size];
+        frame.CopyTo(file, 0);
+        Assert.Equal(new SoundFile(SoundFormat.Mp3, milliseconds), SoundFile.Read(file));
 
-        var told = counted.ToArray();
-        "Xing"u8.CopyTo(told.AsSpan(36));
-        told[43] = 1;
-        BinaryPrimitives.WriteInt32BigEndian(told.AsSpan(44), 1000);
-        Assert.Equal(new SoundFile(SoundFormat.Mp3, 26122), SoundFile.Read(told));
+        // A tag does not count.
+        byte[] tag = [.. "ID3"u8, 3, 0, 0, 0, 0, 8, 0, .. new byte[1024]];
+        Assert.Equal(new SoundFile(SoundFormat.Mp3, milliseconds), SoundFile.Read([.. tag, .. file]));
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0xFF, 0xFB, 0x50, 0x00 }, 36, 128, 3343)]
+    [InlineData(new byte[] { 0xFF, 0xF3, 0x84, 0x64 }, 21, 223, 10_704)] // MPEG 2: twice as long as it plays
+    public void An_mp3_can_say_how_many_frames_it_has(byte[] frame, int at, int frames, int milliseconds)
+    {
+        var file = new byte[34_759];
+        frame.CopyTo(file, 0);
+        "Xing"u8.CopyTo(file.AsSpan(at));
+        file[at + 7] = 1;
+        BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(at + 8), frames);
+        Assert.Equal(new SoundFile(SoundFormat.Mp3, milliseconds), SoundFile.Read(file));
     }
 
     [Fact]

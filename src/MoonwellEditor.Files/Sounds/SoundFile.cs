@@ -4,7 +4,7 @@ namespace MoonwellEditor.Files.Sounds;
 
 /// <summary>What a sound's file says of itself, read from its headers alone.</summary>
 /// <param name="Format">What it is.</param>
-/// <param name="Milliseconds">How long it plays; 0 when the file does not say.</param>
+/// <param name="Milliseconds">How long it plays, as the game has it; 0 when the file does not say.</param>
 public sealed record SoundFile(SoundFormat Format, int Milliseconds)
 {
     // Kilobits a second, by an MPEG frame's number for them: of layer 3 in MPEG 1, and in MPEG 2 and 2.5.
@@ -109,7 +109,8 @@ public sealed record SoundFile(SoundFormat Format, int Milliseconds)
         return rate == 0 ? 0 : (packed & 0xF_FFFF_FFFF) / (double)rate;
     }
 
-    // An MP3 has no length of its own but in a header that most have; without one, its frames are counted. Null for no MP3.
+    // An MP3 does not say how long it is. The game and World Editor 3.0.1 take what a "Xing" header says, or work it out from the size of
+    // the first frame, which is wrong for a file whose frames differ. The script has to have the same. Null for no MP3.
     private static double? Mp3(ReadOnlySpan<byte> file)
     {
         var at = 0;
@@ -130,31 +131,24 @@ public sealed record SoundFile(SoundFormat Format, int Milliseconds)
         var first = FrameAt(file, at)!.Value;
         if (FramesIn(file[at..], first) is { } known)
         {
-            return known * (double)first.Samples / first.Frequency;
+            // They take each frame for one of MPEG 1 here, so a file of another version counts as twice as long.
+            return known * 1152.0 / first.Frequency;
         }
 
-        var seconds = 0.0;
-        while (at + 4 <= file.Length && FrameAt(file, at) is { } frame)
-        {
-            seconds += (double)frame.Samples / frame.Frequency;
-            at += frame.Size;
-        }
-
-        return seconds;
+        // What comes before the first frame counts too, but not the tag.
+        var size = first.Size + (first.Size & 1);
+        var frames = ((file.Length + size - 1) / size) + 1;
+        return frames * (double)first.Samples / first.Frequency;
     }
 
+    // Xing's header comes after the side information, whose size goes by the version and the channels. A file whose frames are all of
+    // one size has "Info" there instead, which does not count.
     private static uint? FramesIn(ReadOnlySpan<byte> frame, Frame first)
     {
-        // Xing's header comes after the side information, whose size goes by the version and the channels; VBRI's always 32 bytes in.
         var xing = 4 + first.SideSize;
-        if (frame.Length >= xing + 12
-            && (frame[xing..].StartsWith("Xing"u8) || frame[xing..].StartsWith("Info"u8))
-            && (frame[xing + 7] & 1) != 0)
-        {
-            return BinaryPrimitives.ReadUInt32BigEndian(frame[(xing + 8)..]);
-        }
-
-        return frame.Length >= 54 && frame[36..].StartsWith("VBRI"u8) ? BinaryPrimitives.ReadUInt32BigEndian(frame[50..]) : null;
+        return frame.Length >= xing + 12 && frame[xing..].StartsWith("Xing"u8) && (frame[xing + 7] & 1) != 0
+            ? BinaryPrimitives.ReadUInt32BigEndian(frame[(xing + 8)..])
+            : null;
     }
 
     private static Frame? FrameAt(ReadOnlySpan<byte> file, int at)
