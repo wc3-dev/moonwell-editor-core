@@ -202,7 +202,10 @@ public sealed partial class TriggerEdits
         var kind = ParameterTypes.KindFor(type);
         if (_catalog.Function(kind, value) is { } function)
         {
-            return ParameterTypes.Takes(_catalog, type, function, inEvent: false) ? Call(kind, value) : Functions.Nothing();
+            // In place of one that is not offered, World Editor has the first value of the type.
+            return !function.Offered ? Functions.Typed(_catalog.Named(type).FirstOrDefault()?.Value ?? "0")
+                : ParameterTypes.Takes(_catalog, type, function, inEvent: false) ? Call(kind, value)
+                : Functions.Nothing();
         }
 
         return _catalog.Preset(value) != null

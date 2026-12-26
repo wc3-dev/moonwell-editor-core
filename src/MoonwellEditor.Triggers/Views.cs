@@ -125,6 +125,7 @@ public sealed record VariableView(
 /// <param name="Value">Whether it takes a value that is typed in.</param>
 /// <param name="Lines">Whether that value can have several lines.</param>
 /// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
+/// <param name="Files">The map's files whose path that value can be.</param>
 /// <param name="Pick">What a click on the map can give it; null for nothing.</param>
 public sealed record ParameterChoices(
     string Type,
@@ -134,6 +135,7 @@ public sealed record ParameterChoices(
     bool Value,
     bool Lines,
     ObjectKind? Object,
+    IReadOnlyList<string> Files,
     MapPick? Pick);
 
 /// <summary>One of the things a parameter can be set to.</summary>

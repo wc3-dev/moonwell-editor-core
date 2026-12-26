@@ -1,4 +1,5 @@
 using Moonwell.GameData;
+using MoonwellEditor.Ai;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Files.Sounds;
@@ -12,6 +13,7 @@ using MoonwellEditor.Settings;
 using MoonwellEditor.Sounds;
 using MoonwellEditor.Terminal;
 using MoonwellEditor.Terrain;
+using MoonwellEditor.Triggers;
 using GameData = MoonwellEditor.Files.Game.GameData;
 
 namespace MoonwellEditor.Core;
@@ -30,6 +32,7 @@ public sealed class EditorCore : IDisposable
     private readonly GameAssets _assets;
     private readonly GameDataSubject _game;
     private readonly GameFunctions _functions;
+    private readonly GameFunctions _aiFunctions;
     private readonly MapSubject _map;
     private readonly TerrainSubject _terrain;
     private readonly TerminalSubject _terminal;
@@ -45,7 +48,8 @@ public sealed class EditorCore : IDisposable
         _settings.GameFolderChanged += ChangeGame;
         _assets = new GameAssets(() => _map!.Nearest?.Part<ImportsPart>());
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
-        _functions = new GameFunctions(_game.Need, _assets.OfGame);
+        _functions = new GameFunctions(_game.Need, () => new TriggerCatalog(_assets.OfGame));
+        _aiFunctions = new GameFunctions(_game.Need, () => TriggerCatalog.ForAi(_assets.OfGame));
         _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
@@ -67,6 +71,7 @@ public sealed class EditorCore : IDisposable
             new ImportsSubject(_map, _assets.Game, host.Dialogs),
             new SoundsSubject(_map),
             new TriggersSubject(_map, _functions),
+            new AiSubject(_map, _aiFunctions, host.Dialogs),
             _terminal,
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
         ];
@@ -230,7 +235,7 @@ public sealed class EditorCore : IDisposable
         return
         [
             new ObjectsPart(map, game), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new LightPart(map, files),
-            new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions),
+            new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
         ];
     }
 

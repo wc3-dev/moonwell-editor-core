@@ -23,7 +23,8 @@ namespace MoonwellEditor.MapTriggers.Tests;
 /// </summary>
 internal sealed class EditedMap : IDisposable
 {
-    private static readonly GameFunctions Functions = new(() => TestGame.Install, path => TestGame.Files.File(path, GraphicsMode.Sd));
+    private static readonly GameFunctions Functions =
+        new(() => TestGame.Install, () => new TriggerCatalog(path => TestGame.Files.File(path, GraphicsMode.Sd)));
 
     private static readonly Lazy<GameSounds> InstallSounds = new(() => new GameSounds(TestGame.Files));
 
@@ -39,7 +40,8 @@ internal sealed class EditedMap : IDisposable
         _sounds = install ? InstallSounds.Value : new GameSounds(new NoGameFiles());
         _functions = install
             ? () => Functions
-            : () => new GameFunctions(() => TestGame.Export, functions ?? (_ => "[TriggerCategories]\n"u8.ToArray()));
+            : () => new GameFunctions(
+                () => TestGame.Export, () => new TriggerCatalog(functions ?? (_ => "[TriggerCategories]\n"u8.ToArray())));
         Directory.CreateDirectory(_folder);
         Location = Path.Combine(_folder, name);
         make(Location);

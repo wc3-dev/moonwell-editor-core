@@ -277,7 +277,10 @@ internal sealed record FileRead(byte[]? Bytes, string Stamp);
 internal sealed record FileChange(string Name, FileRead Before, byte[]? Bytes);
 
 /// <summary>What a save did.</summary>
-/// <param name="Written">The files written, by name (<c>war3map.w3u</c>), in the order written; empty when none changed.</param>
+/// <param name="Written">
+/// The files written, by name (<c>war3map.w3u</c>), in the order written, then those outside the map by their paths; empty when
+/// none changed.
+/// </param>
 /// <param name="Removed">The imported files taken from the map, by path.</param>
 /// <param name="Backup">
 /// The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous

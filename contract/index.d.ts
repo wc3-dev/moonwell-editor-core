@@ -263,6 +263,58 @@ export type Bridge = {
     files: Record<never, never>;
     errors: TriggersError | MapError | GameDataError;
   };
+  /** The AIs of computer players, which World Editor makes in its AI Editor: those in the open map, and files outside it that are edited and saved with it. */
+  ai: {
+    commands: {
+      addBuild: { args: AiBuildArgs; answer: null };
+      addCondition: { args: AiConditionArgs; answer: null };
+      addGroup: { args: AiGroupArgs; answer: null };
+      addHarvest: { args: AiHarvestArgs; answer: null };
+      addTarget: { args: AiTargetArgs; answer: null };
+      addToMap: { args: AddAiArgs; answer: string };
+      addUnit: { args: AiUnitArgs; answer: null };
+      addWave: { args: AiWaveArgs; answer: null };
+      choices: { args: AiParameterArgs; answer: ParameterChoices };
+      close: { args: CloseAiArgs; answer: null };
+      copy: { args: CopyAiArgs; answer: string | null };
+      create: { args: NewAiArgs; answer: string };
+      duplicate: { args: AiLinesArgs; answer: null };
+      exportScript: { args: CopyAiArgs; answer: string | null };
+      functions: { args: Record<string, never>; answer: FunctionEntry[] };
+      list: { args: Record<string, never>; answer: AiEntryView[] };
+      move: { args: MoveAiLinesArgs; answer: null };
+      open: { args: OpenAiArgs; answer: string | null };
+      remove: { args: AiLinesArgs; answer: null };
+      removeFromMap: { args: AiArgs; answer: null };
+      sameSkills: { args: SameAiSkillsArgs; answer: null };
+      setAttack: { args: AiAttackArgs; answer: null };
+      setBuild: { args: AiBuildArgs; answer: null };
+      setChance: { args: AiChanceArgs; answer: null };
+      setConditionName: { args: NameAiConditionArgs; answer: null };
+      setFunction: { args: AiFunctionArgs; answer: null };
+      setGroupName: { args: NameAiGroupArgs; answer: null };
+      setHarvest: { args: AiHarvestArgs; answer: null };
+      setHero: { args: AiHeroArgs; answer: null };
+      setName: { args: NameAiArgs; answer: null };
+      setOption: { args: AiOptionArgs; answer: null };
+      setParameter: { args: SetAiParameterArgs; answer: null };
+      setPath: { args: MoveAiArgs; answer: string };
+      setRace: { args: AiRaceArgs; answer: null };
+      setRole: { args: AiRoleArgs; answer: null };
+      setSkill: { args: AiSkillArgs; answer: null };
+      setTarget: { args: AiTargetArgs; answer: null };
+      setUnit: { args: AiUnitArgs; answer: null };
+      setWave: { args: AiWaveArgs; answer: null };
+      setWhen: { args: AiWhenArgs; answer: null };
+      types: { args: AiTypesArgs; answer: AiTypes };
+      view: { args: AiArgs; answer: AiView };
+      writeScript: { args: AiArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: AiError | ImportsError | MapError | DialogError | TriggersError | GameDataError;
+  };
   /** The shells of the terminal (mdlsvensson, 2026-11-01). Their messages have a line of their own: what is typed must not wait for a slow save. */
   terminal: {
     commands: {
@@ -499,6 +551,44 @@ export declare const soundRules: {
   readonly effects: readonly string[];
 };
 
+/** What the page has to know of an AI's numbers and codes. */
+export declare const aiRules: {
+  /** How many heroes an AI has. */
+  readonly heroes: number;
+  /** The highest level a hero has a skill chosen for. */
+  readonly heroLevels: number;
+  /** The first hero trained, as a type to build or to attack with. */
+  readonly firstHero: string;
+  /** The second hero trained. */
+  readonly secondHero: string;
+  /** The third hero trained. */
+  readonly thirdHero: string;
+  /** The town of a line that is for any town. */
+  readonly anyTown: number;
+  /** The main town. The expansions follow it. */
+  readonly mainTown: number;
+  /** The town of the first mine in use. The next mines go down from it. */
+  readonly firstMine: number;
+  /** The highest number of an expansion or a mine. */
+  readonly mostTowns: number;
+  /** What the workers of a line are for all of them. */
+  readonly allWorkers: number;
+  /** What they are for all that are in no attack. */
+  readonly workersNotAttacking: number;
+  /** What a number of units is for all of them. */
+  readonly allUnits: number;
+  /** What the minimum forces are for the first hero alone. */
+  readonly firstHeroOnly: number;
+  /** What the condition of a line is when it always counts. */
+  readonly always: number;
+  /** What it is for a line with a condition of its own. */
+  readonly ownCondition: number;
+  /** The highest number that a quantity, a strength or a number of workers can be. */
+  readonly mostUnits: number;
+  /** The highest number of seconds that a delay can be. */
+  readonly mostSeconds: number;
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -509,6 +599,16 @@ export type About = {
   dotNet: string;
   /** Of the WebView2 that shows the page; null when it is not known. */
   browser: string | null;
+};
+
+/** What `ai.addToMap` takes: an AI goes into the map as it is now, with the script made of it, and gives the id it has there. */
+export type AddAiArgs = {
+  /** The AI. */
+  id: string;
+  /** Its path in the map; null for one named after its file. */
+  path?: string | null;
+  /** Whether it takes the place of files that are there, which is refused otherwise. */
+  replace?: boolean;
 };
 
 /** A new function, with what the game fills in for it. */
@@ -573,6 +673,465 @@ export type AddedImports = {
   added: string[];
   /** The files that were left out. */
   left: LeftImport[];
+};
+
+/** What a message about one AI takes. */
+export type AiArgs = {
+  /** The AI's id (AiEntryView.Id). */
+  id: string;
+};
+
+/** What `ai.setAttack` takes; what is null stays. */
+export type AiAttackArgs = {
+  /** How many of the last waves come again. */
+  repeatedWaves?: number | null;
+  /** The id of the group it waits for, or AiRules.FirstHeroOnly. */
+  minimumForces?: number | null;
+  /** How many seconds pass before the first wave. */
+  initialDelay?: number | null;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addBuild` and `ai.setBuild` take. */
+export type AiBuildArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiBuildLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What an entry of the building list makes. */
+export type AiBuildKind = "unit" | "upgrade" | "expansion";
+
+/** What a line of the building list is. */
+export type AiBuildLine = {
+  /** What it makes. */
+  kind: AiBuildKind;
+  /** The type of the unit, the building or the upgrade, or a hero of AiRules; empty for an expansion. */
+  code: string;
+  /** Where, as the numbers of AiRules have it. */
+  town: number;
+};
+
+/** Something to build, train or research. */
+export type AiBuildView = {
+  /** What it is. */
+  line: AiBuildLine;
+  /** How many there are to be of it by then, where it is: one more than the lines before it ask for. For an upgrade, its level. */
+  count: number;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What `ai.setChance` takes. The other orders share what is left of the 100 times as they did. */
+export type AiChanceArgs = {
+  /** Which order of its heroes, by its place. */
+  order: number;
+  /** How often of 100 times it comes. */
+  chance: number;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addCondition` takes: a condition with a free name, and the game's own values. */
+export type AiConditionArgs = {
+  /** The place it gets. */
+  index: number;
+  /** The name of one of `ai.functions`, which it asks; empty to ask nothing yet. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A condition with a name. */
+export type AiConditionView = {
+  /** Its number, by which lines name it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** What it asks; null when it asks nothing yet, and so always holds. */
+  asks: FunctionView | null;
+  /** How many lines have it. */
+  uses: number;
+};
+
+/** An AI of the map or of a file outside it, as the list of them shows it. */
+export type AiEntryView = {
+  /** What it goes by: its path, in the map or on the disk. */
+  id: string;
+  /** Its name; empty when it cannot be read. */
+  name: string;
+  /** Its race. */
+  race: AiRace;
+  /** Whether it is in the map. */
+  inMap: boolean;
+  /** Whether it has edits that are not saved. */
+  changed: boolean;
+  /** Why it cannot be read or edited; null when it can. */
+  problem: string | null;
+};
+
+/** Why a message about an AI is refused. */
+export type AiError = "noAi" | "aiUnreadable" | "aiUnsaved" | "aiOpen" | "aiNotWritten" | "noScript" | "noLine" | "badAiValue";
+
+/** What `ai.setFunction` takes: a condition asks something else, with the game's own values. */
+export type AiFunctionArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** The name of one of `ai.functions`; empty to ask nothing. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addGroup` takes: a group with nothing in it. */
+export type AiGroupArgs = {
+  /** The place it gets. */
+  index: number;
+  /** The AI. */
+  id: string;
+};
+
+/** Units that attack together. */
+export type AiGroupView = {
+  /** Its number, by which waves name it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** What is in it. */
+  units: AiUnitView[];
+  /** How many waves are its. */
+  waves: number;
+};
+
+/** What `ai.addHarvest` and `ai.setHarvest` take. */
+export type AiHarvestArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiHarvestLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a line of the harvesting list is. */
+export type AiHarvestLine = {
+  /** What the workers harvest. */
+  resource: AiResource;
+  /** Where, as the numbers of AiRules have it. */
+  town: number;
+  /** How many, or AiRules.AllWorkers or AiRules.WorkersNotAttacking. */
+  workers: number;
+};
+
+/** Workers at a town. */
+export type AiHarvestView = {
+  /** What they do. */
+  line: AiHarvestLine;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What `ai.setHero` takes. A hero that the AI has already changes places with the one that goes; any other gets its skills in turn. */
+export type AiHeroArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** The type of it; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A hero. */
+export type AiHeroView = {
+  /** Its type; empty for none. */
+  code: string;
+  /** The abilities it can learn, for the page to choose from; the last is its ultimate. */
+  abilities: string[];
+  /** What it learns at each level when it is the first hero trained, the second and the third. */
+  skills: string[][];
+};
+
+/** What `ai.remove` and `ai.duplicate` take. The waves of a group go with it. Copies come after the last of the lines. */
+export type AiLinesArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The places of the lines, each once. */
+  indexes: number[];
+  /** The AI. */
+  id: string;
+};
+
+/** The lists of an AI. */
+export type AiList = "builds" | "harvests" | "targets" | "groups" | "units" | "waves" | "conditions";
+
+/** What `ai.setOption` takes. */
+export type AiOptionArgs = {
+  /** What it does or does not do. */
+  option: AiOptions;
+  /** Whether it does. */
+  on: boolean;
+  /** The AI. */
+  id: string;
+};
+
+/** What an AI does and does not do, by World Editor's names for it. */
+export type AiOptions = "melee" | "targetHeroes" | "repairStructures" | "heroesFlee" | "unitsFlee" | "groupsFlee" | "haveNoMercy" | "ignoreInjured" | "takeItems" | "slowHarvesting" | "allowHomeChanges" | "smartArtillery" | "removeInjuries" | "setPlayerName" | "randomPaths" | "defendUsers" | "buyItems";
+
+/** An order the heroes can be trained in. */
+export type AiOrderView = {
+  /** Which hero comes first, second and third, by their places in AiView.Heroes. */
+  heroes: number[];
+  /** How often it comes, of 100 times. */
+  chance: number;
+};
+
+/** What `ai.choices` takes: a parameter of a condition. */
+export type AiParameterArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** Where the parameter is in it. */
+  path: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A list of an AI. */
+export type AiPlace = {
+  /** Which one. */
+  list: AiList;
+  /** The place of the group whose units it has, for AiList.Units. */
+  group?: number;
+};
+
+/** The race of an AI, by its number in the file. */
+export type AiRace = "custom" | "human" | "orc" | "undead" | "nightElf";
+
+/** What `ai.setRace` takes. The AI starts over from what a new one of the race has, but for its name, options and conditions. */
+export type AiRaceArgs = {
+  /** Its race. */
+  race: AiRace;
+  /** The AI. */
+  id: string;
+};
+
+/** What workers harvest. */
+export type AiResource = "gold" | "lumber";
+
+/** What the workers and the buildings of an AI are for. */
+export type AiRole = "goldWorker" | "lumberWorker" | "hall" | "mine";
+
+/** What `ai.setRole` takes, for an AI of a custom race. */
+export type AiRoleArgs = {
+  /** Which of its workers or buildings. */
+  role: AiRole;
+  /** The type of it; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What the script of an AI is. */
+export type AiScriptState = "none" | "made" | "old" | "other";
+
+/** The script of an AI in the map, which a trigger starts. */
+export type AiScriptView = {
+  /** Its path in the map: that of the AI, but for the extension. */
+  path: string;
+  /** Whether it is the one made of the AI. */
+  state: AiScriptState;
+  /** Why none can be made of the AI as it is now; null when one can. */
+  problem: string | null;
+};
+
+/** What `ai.setSkill` takes. */
+export type AiSkillArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** Whether that is for when it is trained first (0), second or third. */
+  place: number;
+  /** The level, from 0. */
+  level: number;
+  /** The ability it learns; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addTarget` and `ai.setTarget` take. */
+export type AiTargetArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiTargetLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What an AI can attack. */
+export type AiTargetKind = "alliance" | "expansion" | "majorAssault" | "enemyExpansion" | "anyTown" | "creepCamp" | "purchaseZeppelin";
+
+/** What a line of the target list is. */
+export type AiTargetLine = {
+  /** What it is. */
+  kind: AiTargetKind;
+  /** The least strength of a creep camp; 0 for any other target, as the next two. */
+  from: number;
+  /** The most. */
+  to: number;
+  /** Whether it can have flying creeps. */
+  flyers: boolean;
+};
+
+/** Something to attack. */
+export type AiTargetView = {
+  /** What it is. */
+  line: AiTargetLine;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What an AI of a race would build, train, research and attack with, for the page to offer first, by the types' ids. */
+export type AiTypes = {
+  /** Its heroes. */
+  heroes: string[];
+  /** Its other units. */
+  units: string[];
+  /** Its buildings. */
+  buildings: string[];
+  /** Its upgrades. */
+  upgrades: string[];
+};
+
+/** What `ai.types` takes. */
+export type AiTypesArgs = {
+  /** The race of an AI. */
+  race: AiRace;
+};
+
+/** What `ai.addUnit` and `ai.setUnit` take. */
+export type AiUnitArgs = {
+  /** The place of the group. */
+  group: number;
+  /** The place of the line in it, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiUnitLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a line of a group is. */
+export type AiUnitLine = {
+  /** The type of the units, or a hero of AiRules. */
+  code: string;
+  /** How many there have to be. AiRules.AllUnits for all there are; Max then says how many of them stay at home, or is AiRules.AllUnits too. */
+  min: number;
+  /** How many there can be, or AiRules.AllUnits. */
+  max: number;
+};
+
+/** Some units of a group. */
+export type AiUnitView = {
+  /** Which, and how many. */
+  line: AiUnitLine;
+  /** When they count. */
+  when: AiWhenView;
+};
+
+/** An AI. */
+export type AiView = {
+  /** What the list of them shows of it. */
+  entry: AiEntryView;
+  /** Its script; null for an AI outside the map. */
+  script: AiScriptView | null;
+  /** What it does; an option that is not here it does not. */
+  options: AiOptions[];
+  /** The type that harvests gold; empty for none. */
+  goldWorker: string;
+  /** The type that harvests lumber. */
+  lumberWorker: string;
+  /** The type of a town hall, which an expansion is. */
+  hall: string;
+  /** The type on a gold mine that an expansion needs; the town hall for a race without. */
+  mine: string;
+  /** The conditions that its lines can name. */
+  conditions: AiConditionView[];
+  /** Its heroes, AiRules.Heroes of them. */
+  heroes: AiHeroView[];
+  /** In which orders they can be trained, and how often each comes. */
+  orders: AiOrderView[];
+  /** What it builds, trains and researches; what comes first matters most. */
+  builds: AiBuildView[];
+  /** What its workers harvest; what comes first matters most. */
+  harvests: AiHarvestView[];
+  /** What it attacks: the first there is. */
+  targets: AiTargetView[];
+  /** The groups that attack. */
+  groups: AiGroupView[];
+  /** The attacks, in order. */
+  waves: AiWaveView[];
+  /** How many of the last waves come again after the last one. */
+  repeatedWaves: number;
+  /** What has to be there before it attacks: the id of a group, or AiRules.FirstHeroOnly. */
+  minimumForces: number;
+  /** How many seconds pass before the first wave. */
+  initialDelay: number;
+  /** The names of the custom objects that only the AI knows, by their ids. */
+  names: Record<string, string>;
+};
+
+/** What `ai.addWave` and `ai.setWave` take. */
+export type AiWaveArgs = {
+  /** The place of the wave, or the one a new wave gets. */
+  index: number;
+  /** What it is. */
+  line: AiWaveLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a wave is. */
+export type AiWaveLine = {
+  /** The number of the group that attacks. */
+  group: number;
+  /** How many seconds pass before the next one. */
+  delay: number;
+};
+
+/** An attack. */
+export type AiWaveView = {
+  /** Who, and what comes after. */
+  line: AiWaveLine;
+  /** Whether it comes again after the last one. */
+  repeated: boolean;
+};
+
+/** What `ai.setWhen` takes. */
+export type AiWhenArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The place of the line in it. */
+  index: number;
+  /** The id of a condition with a name, AiRules.Always, or AiRules.OwnCondition: that one first asks what the line's condition asked before. */
+  condition: number;
+  /** The AI. */
+  id: string;
+};
+
+/** When a line counts. */
+export type AiWhenView = {
+  /** The id of a condition with a name, or AiRules.Always or AiRules.OwnCondition. */
+  condition: number;
+  /** What the line's own condition asks; null when it asks nothing yet, and for any other. */
+  asks: FunctionView | null;
 };
 
 /** Some of the map's corners, or all. */
@@ -882,10 +1441,26 @@ export type ClipView = {
   things: PlacedThing[];
 };
 
+/** What `ai.close` takes. */
+export type CloseAiArgs = {
+  /** The AI, which is in a file outside the map. */
+  id: string;
+  /** Whether edits that are not saved are dropped, which undo brings back. */
+  discard?: boolean;
+};
+
 /** What `terminal.close` takes. */
 export type CloseShellArgs = {
   /** The shell that runs. */
   id: number;
+};
+
+/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. Both give null when the user picks no file. */
+export type CopyAiArgs = {
+  /** The AI. */
+  id: string;
+  /** The file it goes to; null to ask the user, where there is a window. */
+  path?: string | null;
 };
 
 /** A new custom object that is a copy of another object. */
@@ -1469,7 +2044,7 @@ export type MapBounds = {
 };
 
 /** Why a message about the open map is refused. */
-export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile";
+export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "outsideChanged" | "outsideFile";
 
 /** The map's fog, as its info has it. */
 export type MapFog = {
@@ -1590,6 +2165,26 @@ export type ModeValue = {
   fileNames: string | null;
 };
 
+/** What `ai.setPath` takes. The script of the AI goes with it, and the triggers that start it follow. It gives the new id. */
+export type MoveAiArgs = {
+  /** The AI, which is in the map. */
+  id: string;
+  /** Its path there. */
+  path: string;
+};
+
+/** What `ai.move` takes: lines that go together to another place of their list. */
+export type MoveAiLinesArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The places of the lines. */
+  indexes: number[];
+  /** The place of the line they go before, or the number of lines for the end. */
+  to: number;
+  /** The AI. */
+  id: string;
+};
+
 /** Things to move. */
 export type MoveArgs = {
   /** Each with its new place; one asked off the map stops at its edge. */
@@ -1652,6 +2247,40 @@ export type MovedImports = {
   paths: string[];
   /** What names a file by a path that it does not have any more. */
   behind: FileUse[];
+};
+
+/** What `ai.setName` takes. */
+export type NameAiArgs = {
+  /** Its name. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.setConditionName` takes. */
+export type NameAiConditionArgs = {
+  /** The place of the condition. */
+  index: number;
+  /** Its name, which no other condition has. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.setGroupName` takes. */
+export type NameAiGroupArgs = {
+  /** The place of the group. */
+  index: number;
+  /** Its name. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.create` takes. It gives the id of the new AI, which is in the map. */
+export type NewAiArgs = {
+  /** The race it plays, which says what it starts with. */
+  race: AiRace;
 };
 
 /** A file to import: one on the computer, or one that the page sent. */
@@ -1757,6 +2386,12 @@ export type ObjectView = {
 /** Why a message about the map's objects is refused. */
 export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly" | "idInvalid" | "idTaken";
 
+/** What `ai.open` takes. It gives the AI's id, or null when the user picks no file. */
+export type OpenAiArgs = {
+  /** The file; null to ask the user, where there is a window. */
+  path?: string | null;
+};
+
 /** What `map.open` takes. */
 export type OpenArgs = {
   /** The map: a folder, a Moonwell project's folder, or an archive file. */
@@ -1797,6 +2432,8 @@ export type ParameterChoices = {
   lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
+  /** The map's files whose path that value can be. */
+  files: string[];
   /** What a click on the map can give it; null for nothing. */
   pick: MapPick | null;
 };
@@ -2174,9 +2811,21 @@ export type ResizeArgs = {
   times: number;
 };
 
+/** What `ai.sameSkills` takes: a hero learns the same as when it is trained at another place. */
+export type SameAiSkillsArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** The place whose skills change. */
+  place: number;
+  /** The place they are taken from. */
+  from: number;
+  /** The AI. */
+  id: string;
+};
+
 /** What a save did. */
 export type SaveReport = {
-  /** The files written, by name (`war3map.w3u`), in the order written; empty when none changed. */
+  /** The files written, by name (`war3map.w3u`), in the order written, then those outside the map by their paths; empty when none changed. */
   written: string[];
   /** The imported files taken from the map, by path. */
   removed: string[];
@@ -2274,6 +2923,22 @@ export type SentencePart = {
   text: string;
   /** The argument's number from 0; null for text. */
   argument: number | null;
+};
+
+/** What `ai.setParameter` takes. */
+export type SetAiParameterArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** Where the parameter is in it. */
+  path: string;
+  /** What it holds now. */
+  kind: ParameterKind;
+  /** The key of a named value, the name of a function, or what was typed. */
+  value: string;
+  /** The AI. */
+  id: string;
 };
 
 /** New values of an object's fields, set as one edit. */

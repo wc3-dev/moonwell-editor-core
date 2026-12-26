@@ -109,3 +109,23 @@ export const soundRules = Object.freeze({
   extensions: [".wav",".mp3",".ogg",".flac"],
   effects: ["DefaultEAXON","SpellsEAX","DoodadsEAX","CombatSoundsEAX","MissilesEAX","KotoDrumsEAX","HeroAcksEAX"],
 });
+
+export const aiRules = Object.freeze({
+  heroes: 3,
+  heroLevels: 10,
+  firstHero: "1HIA",
+  secondHero: "2HIA",
+  thirdHero: "3HIA",
+  anyTown: -1,
+  mainTown: 0,
+  firstMine: -3,
+  mostTowns: 11,
+  allWorkers: -1,
+  workersNotAttacking: -2,
+  allUnits: -1,
+  firstHeroOnly: 1095319880,
+  always: -1,
+  ownCondition: -2,
+  mostUnits: 999,
+  mostSeconds: 99999,
+});

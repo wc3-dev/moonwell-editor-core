@@ -8,6 +8,7 @@ public sealed class SaveFiles
     private readonly Dictionary<string, FileChange> _changes = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _order = [];
     private readonly List<string> _notes = [];
+    private readonly Dictionary<string, byte[]> _outside = new(StringComparer.OrdinalIgnoreCase);
 
     internal SaveFiles(MapFiles files) => _files = files;
 
@@ -16,6 +17,9 @@ public sealed class SaveFiles
     /// fails part way has not written yet can be made from them.
     /// </summary>
     internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name]).OrderBy(change => change.Bytes == null)];
+
+    /// <summary>The files outside the map, by their paths.</summary>
+    internal IReadOnlyDictionary<string, byte[]> Outside => _outside;
 
     /// <summary>What the parts want the user to know.</summary>
     internal IReadOnlyList<string> Notes => _notes;
@@ -61,6 +65,11 @@ public sealed class SaveFiles
             _order.Insert(0, name);
         }
     }
+
+    /// <summary>
+    /// Puts a file outside the map into the save, which <see cref="OutsideFiles.Read"/> gave. A copy of the map does without it.
+    /// </summary>
+    public void PutOutside(string path, byte[] bytes) => _outside[path] = bytes;
 
     /// <summary>Tells the user something about a save that works.</summary>
     public void Note(string text) => _notes.Add(text);

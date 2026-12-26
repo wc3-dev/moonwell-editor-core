@@ -57,6 +57,9 @@ public interface IMapImports
     /// slash; null when it has none, or the path leaves the map.
     /// </summary>
     byte[]? ReadImport(string path);
+
+    /// <summary>The paths of its imported files with an extension (<c>.ai</c>); none where nobody keeps a list of them.</summary>
+    IReadOnlyList<string> ImportsWith(string extension) => [];
 }
 
 /// <summary>Opens a map, whichever way it is stored.</summary>

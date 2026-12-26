@@ -70,6 +70,20 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     }
 
     /// <summary>
+    /// The imported files with an extension (<c>.wai</c>), by their paths, in order. Each has something that is another one once the
+    /// file has something else in it, for what is kept of it.
+    /// </summary>
+    public IReadOnlyList<(string Path, object Content)> With(string extension) =>
+    [
+        .. Files.Values.Where(file => file.Path.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(file => (file.Path, (object)file.Content)),
+    ];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string> ImportsWith(string extension) => [.. With(extension).Select(file => file.Path)];
+
+    /// <summary>
     /// A file of the map's as it is now, saved or not. This may be called on any thread.
     /// </summary>
     /// <inheritdoc/>

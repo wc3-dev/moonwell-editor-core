@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MoonwellEditor.Ai/MoonwellEditor.Ai.csproj" />
     <Project Path="src/MoonwellEditor.Bridge/MoonwellEditor.Bridge.csproj" />
     <Project Path="src/MoonwellEditor.Core/MoonwellEditor.Core.csproj" />
     <Project Path="src/MoonwellEditor.Files/MoonwellEditor.Files.csproj" />
@@ -18,6 +19,7 @@
     <Project Path="src/MoonwellEditor.Triggers/MoonwellEditor.Triggers.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MoonwellEditor.Ai.Tests/MoonwellEditor.Ai.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Bridge.Tests/MoonwellEditor.Bridge.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Contract.Tests/MoonwellEditor.Contract.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Core.Tests/MoonwellEditor.Core.Tests.csproj" />

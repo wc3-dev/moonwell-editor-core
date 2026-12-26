@@ -20,6 +20,7 @@ file is the list of what a module may use.
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
+| AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Play | The open map played in the game, as a copy of it | Session, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
@@ -33,9 +34,9 @@ browser.
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
 terrain (`terrain`), its lights (`light`), its imported files (`imports`), its sounds (`sounds`), its triggers (`triggers`), the
-game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the window (`window`), the terminal's
-shells (`terminal`), and the map played in the game (`play`). Each is one class that derives from `Subject` in its own module, and
-lists
+AIs of its computer players (`ai`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`),
+the window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives
+from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -140,6 +141,9 @@ open, so a page reads its part again when the version is another one than it has
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
    place.
+
+A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
+temporary file, and refuse the save as well when they changed on disk.
 
 A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
 puts with the disk (`SaveFiles.Before`), never only with what it saved last.
@@ -487,6 +491,33 @@ a text does not, and a note says so after the save.
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
 character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
 To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
+
+## The AIs
+
+`MoonwellEditor.Ai` has what World Editor's AI Editor has: an AI made of lists, in a `.wai` file, from which a script (`.ai`) is made that the
+game runs.
+
+- `AiFile` reads and writes a `.wai`. `AiData` is all that it holds, and what the editor does not edit stays in it, so a file that is
+  read and written is the same to the last byte.
+- `AiEdits` has every edit, from one `AiData` to the next. `AiPart` holds the AIs with the open map. Those in files the map's save
+  writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back.
+- `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. Beside it is
+  its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
+  until the user has it made anew (`AiScriptState`).
+- **Nothing starts an AI by itself,** as in World Editor. A trigger does, with the path of its script, and the trigger editor offers those
+  of the map (`ParameterChoices.Files`).
+- **A condition is a function as in a map's triggers** (`LoneCondition`). It takes the functions of the game's `AIEditorData.txt` and
+  those that `TriggerData.txt` marks for AIs (`_UseWithAI`). The others are known, so a file that has one can be read, but not offered
+  (`CatalogFunction.Offered`).
+- **A condition that is not complete can be saved,** and no script can be made of it. World Editor makes one with `ERROR` in it, which
+  the game cannot run. Ours stays as it was before, and the page says why.
+- `AiScript` writes the script, the same as World Editor's to the character: for every AI in `tests/fixtures/we-ai`, and for those that
+  Blizzard left in the install with a script beside them. Where a name has a quote or a backslash, World Editor's script does not
+  compile, and ours does.
+- World Editor's own rules that are easy to miss: the groups are in the script by their names, letter by letter, while the file has
+  them in the user's order. How many a building line asks for is one more than the lines before it do (`AiCounts`). A condition that is
+  off counts as if it were on. A hero that is missing ends the list of skills.
+- A new AI is one that World Editor made, for each race (`New/`).
 
 ## The bridge package
 
