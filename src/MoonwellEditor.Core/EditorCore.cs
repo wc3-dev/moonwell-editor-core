@@ -139,9 +139,8 @@ public sealed class EditorCore : IDisposable
 
     private static About AboutOf(EditorHost host)
     {
-        static string VersionOf(Type type) => type.Assembly.GetName().Version!.ToString(3);
-        return new About(
-            host.Version ?? VersionOf(typeof(EditorCore)), VersionOf(typeof(GameInstall)), Environment.Version.ToString(), host.Browser);
+        var version = host.Version ?? typeof(EditorCore).Assembly.GetName().Version!.ToString(3);
+        return new About(version, Environment.Version.ToString(), host.Browser);
     }
 
     // The page takes about as long to load as the first map to be read and drawn, so neither waits for the other.

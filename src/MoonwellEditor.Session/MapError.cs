@@ -15,6 +15,9 @@ public enum MapError
     /// <summary>The map's files could not be read or written; the message says why.</summary>
     MapFile,
 
+    /// <summary>There is a map or a folder already where the map was to be saved as another one.</summary>
+    PlaceTaken,
+
     /// <summary>A file outside the map that is edited with it changed on disk; nothing was written.</summary>
     OutsideChanged,
 

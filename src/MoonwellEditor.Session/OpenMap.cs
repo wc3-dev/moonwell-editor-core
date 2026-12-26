@@ -227,6 +227,30 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// Saves the map with its edits as another one, and the files outside it that are edited with it where they are. This one's own
+    /// stay as they were, and its edits unsaved: the other one is there to be opened in its place.
+    /// </summary>
+    /// <param name="place">Where the other one goes (see <see cref="MapCopy.Write"/>).</param>
+    /// <returns>What the user should know, as <see cref="SaveReport.Note"/> has it.</returns>
+    /// <exception cref="RefusedException">As in <see cref="Save"/>.</exception>
+    public string SaveAs(MapPlace place)
+    {
+        _files.RefuseChanged();
+        var save = ToSave();
+        Outside.Write(save.Outside);
+        try
+        {
+            MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
+        {
+            throw new RefusedException(MapError.MapFile, e.Message, e);
+        }
+
+        return NoteOf(save.Notes);
+    }
+
+    /// <summary>
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>

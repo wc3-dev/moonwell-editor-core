@@ -15,7 +15,9 @@ public interface IDialogs
     /// <summary>
     /// Asks where a new map goes, with a text that says so, and before an archive that is there already is replaced.
     /// </summary>
-    MapPlace? AskNewMap(string text);
+    /// <param name="text">The text.</param>
+    /// <param name="like">The map it is a copy of, whose folder, name and kind it offers; null for one of its own.</param>
+    MapPlace? AskNewMap(string text, MapPlace? like = null);
 
     /// <summary>Asks for a file, with a text that says which, among those of some kinds.</summary>
     /// <param name="text">The text.</param>

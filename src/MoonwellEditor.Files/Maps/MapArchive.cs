@@ -54,6 +54,9 @@ public sealed class MapArchive : IMapStore
     /// </summary>
     internal IReadOnlyCollection<string> Names => [.. _contents.Sizes.Keys];
 
+    /// <summary>How many files it has with no known name.</summary>
+    internal int Unnamed => _contents.Unnamed;
+
     /// <summary>For tests: runs on the new archive's file after it is written and before the check reads it.</summary>
     internal Action<string>? BeforeCheck { get; set; }
 
@@ -668,16 +671,21 @@ public sealed class MapArchive : IMapStore
             }
 
             var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var unnamed = 0;
             for (var i = 0; i < archive.Count; i++)
             {
                 if (archive[i].FileName is { } name)
                 {
                     sizes[name] = archive[i].FileSize;
                 }
+                else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists))
+                {
+                    unnamed++;
+                }
             }
 
             var hashed = archive.EnumerateHashes().Select(hash => hash.Name).ToHashSet();
-            return new Contents(stamp, ReadPreArchive(stream), sizes, files, Localized(archive), hashed);
+            return new Contents(stamp, ReadPreArchive(stream), sizes, unnamed, files, Localized(archive), hashed);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
@@ -793,12 +801,14 @@ public sealed class MapArchive : IMapStore
     /// <param name="Files">
     /// The files read, by name (letter case ignored); null for one the archive does not have.
     /// </param>
+    /// <param name="Unnamed">How many files it has with no known name.</param>
     /// <param name="Problems">Why a known file may not be written, by name (letter case ignored).</param>
     /// <param name="Hashed">The name hashes of the archive's entries: a file with none is not looked for.</param>
     private sealed record Contents(
         string Stamp,
         byte[] PreArchive,
         IReadOnlyDictionary<string, long> Sizes,
+        int Unnamed,
         Dictionary<string, byte[]?> Files,
         Dictionary<string, string> Problems,
         HashSet<ulong> Hashed);

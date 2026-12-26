@@ -80,6 +80,32 @@ public sealed class EditorCoreTests
     }
 
     [Fact]
+    public async Task A_map_is_saved_as_another_one_which_is_edited_from_then_on()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var units = Path.Combine(files.Folder, "war3map.w3u");
+        var before = File.ReadAllBytes(units);
+        var copy = Path.Combine(files.Root, "Copy.w3x");
+        using var page = new Page(Page.OfExport with { Dialogs = new Answers(null, new MapPlace(copy, Folder: false)) });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("objects.set", Life("500"));
+
+        var saved = await page.Ask("map.saveAs");
+
+        Assert.Equal(copy, Text(saved.GetProperty("map"), "path"));
+        Assert.False(page.Core.Dirty);
+        Assert.Equal(before, File.ReadAllBytes(units));
+        Assert.Equal([copy, files.Map], (await page.Ask("settings.recentMaps")).EnumerateArray().Select(map => Text(map, "path")));
+        Assert.Equal("500", Text(Field(await page.Ask("objects.object", new { kind = "unit", id = "hfoo" }), "uhpm"), "value"));
+
+        await page.Ask("objects.set", Life("600"));
+        await page.Ask("map.save");
+        Assert.Equal(before, File.ReadAllBytes(units));
+        Assert.NotEqual(before, MapStore.Open(copy).Read("war3map.w3u"));
+    }
+
+    [Fact]
     public async Task Objects_are_made_copied_and_deleted()
     {
         using var files = TempMap.Of("we-3.0");

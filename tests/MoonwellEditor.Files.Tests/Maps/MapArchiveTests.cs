@@ -331,6 +331,39 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_cannot_be_made_of_an_archive_with_an_unnamed_file_but_another_archive_can()
+    {
+        const string unlisted = "Moonwell\\hello.txt";
+        var path = Path.Combine(_folder, "unlisted.w3x");
+        var folder = Path.Combine(_folder, "Folder");
+        Rebuild(Sample, path, unlisted: unlisted);
+        var map = MapArchive.Open(path);
+
+        var refused = Assert.Throws<IOException>(() => MapCopy.Write(map, [], new MapPlace(folder, Folder: true)));
+        MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Copy.w3x"), Folder: false));
+
+        Assert.Contains(" 1 ", refused.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(War3NetReads(Sample, unlisted), War3NetReads(Path.Combine(_folder, "Copy.w3x"), unlisted));
+        Assert.Equal(["Copy.w3x", "unlisted.w3x"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public void A_folder_has_the_script_at_the_top_wherever_the_archive_has_it()
+    {
+        var path = Path.Combine(_folder, "scripts.w3x");
+        File.Copy(Sample, path);
+        var map = MapArchive.Open(path);
+        var script = map.Read("war3map.lua")!;
+        var folder = Path.Combine(_folder, "Folder");
+
+        MapCopy.Write(map, [("war3map.lua", null), (@"scripts\war3map.lua", script)], new MapPlace(folder, Folder: true));
+
+        Assert.Equal(script, File.ReadAllBytes(Path.Combine(folder, "war3map.lua")));
+        Assert.False(Directory.Exists(Path.Combine(folder, "scripts")));
+    }
+
+    [Fact]
     public void Unnamed_file_stays_where_the_game_finds_it()
     {
         // Moonwell\hello.txt unnamed, and found by the game (from the slot its name hashes to, forward to the first

@@ -142,6 +142,10 @@ open, so a page reads its part again when the version is another one than it has
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
    place.
 
+**A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
+folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
+they were. An archive with files of no known name can only be another archive: a folder has nothing to call them.
+
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
 temporary file, and refuse the save as well when they changed on disk.
 

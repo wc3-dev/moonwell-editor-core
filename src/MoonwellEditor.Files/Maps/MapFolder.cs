@@ -108,6 +108,10 @@ public sealed class MapFolder : IMapStore
     /// <inheritdoc />
     public string Stamp(string name) => StampOf(FilePath(name));
 
+    /// <summary>Whether a folder can have a file by the name a map has it by: one without a name of Windows's or that leaves it cannot be.</summary>
+    internal static bool CanHold(string name) =>
+        name.Split('\\').All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0);
+
     /// <summary>
     /// A file's write time (UTC, in ticks) and its length, as <c>ticks:length</c>; <c>missing</c> when there is no such
     /// file.
@@ -151,11 +155,5 @@ public sealed class MapFolder : IMapStore
         Below(name) ?? throw new ArgumentException($"\"{name}\" is not a file of a map.", nameof(name));
 
     // The full path of a file below this folder; null for a path that names none or leaves it.
-    private string? Below(string name)
-    {
-        var parts = name.Split('\\');
-        return parts.Any(part => part.Length == 0 || part is "." or ".." || part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
-            ? null
-            : System.IO.Path.Combine([Path, .. parts]);
-    }
+    private string? Below(string name) => CanHold(name) ? System.IO.Path.Combine([Path, .. name.Split('\\')]) : null;
 }

@@ -79,6 +79,7 @@ export type Bridge = {
       redo: { args: Record<string, never>; answer: boolean };
       reload: { args: ReloadArgs; answer: MapInfo };
       save: { args: Record<string, never>; answer: SaveReport };
+      saveAs: { args: SaveAsArgs; answer: SavedAs | null };
       startup: { args: Record<string, never>; answer: string | null };
       undo: { args: Record<string, never>; answer: boolean };
     };
@@ -593,8 +594,6 @@ export declare const aiRules: {
 export type About = {
   /** The program's. */
   version: string;
-  /** Of the Moonwell packages it reads the game with. */
-  moonwell: string;
   /** Of .NET. */
   dotNet: string;
   /** Of the WebView2 that shows the page; null when it is not known. */
@@ -1397,6 +1396,8 @@ export type CliffKind = {
   texture: string;
   /** The tile that the ground beside it shows, which a map with it lists too. */
   groundTile: string;
+  /** The graphics modes that have its texture. */
+  modes: GraphicsMode[];
 };
 
 /** The cliff and ramp models on some of the map's tiles, in place of those that were there. */
@@ -1778,6 +1779,8 @@ export type GroundTile = {
   texture: string;
   /** Whether the map lists it; one that it does not joins its list when it is painted. */
   inMap: boolean;
+  /** The graphics modes that have its texture. */
+  modes: GraphicsMode[];
 };
 
 /** What a ground brush does to the corners under it. */
@@ -2044,7 +2047,7 @@ export type MapBounds = {
 };
 
 /** Why a message about the open map is refused. */
-export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "outsideChanged" | "outsideFile";
+export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "placeTaken" | "outsideChanged" | "outsideFile";
 
 /** The map's fog, as its info has it. */
 export type MapFog = {
@@ -2823,6 +2826,12 @@ export type SameAiSkillsArgs = {
   id: string;
 };
 
+/** What `map.saveAs` takes. */
+export type SaveAsArgs = {
+  /** Where the map goes, for a page with no window to ask in; null to ask the user. It is kept as the open one is, as an archive or a folder. */
+  path?: string | null;
+};
+
 /** What a save did. */
 export type SaveReport = {
   /** The files written, by name (`war3map.w3u`), in the order written, then those outside the map by their paths; empty when none changed. */
@@ -2832,6 +2841,14 @@ export type SaveReport = {
   /** The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
   backup: string;
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
+  note: string;
+};
+
+/** The map that another was saved as, which is open now in its place. */
+export type SavedAs = {
+  /** It, as `map.open` gives it. */
+  map: MapInfo;
+  /** What the user should know about the save, as that of `map.save`; empty for nothing. */
   note: string;
 };
 

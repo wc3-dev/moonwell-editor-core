@@ -46,6 +46,7 @@ public sealed class MapSubject(
         Command.Of("undo", () => Need().Undo()),
         Command.Of("redo", () => Need().Redo()),
         Command.Of("save", () => Need().Save()),
+        Command.OfNullable<SaveAsArgs, SavedAs>("saveAs", args => SaveAs(args.Path)),
         Command.Of<ReloadArgs, MapInfo>("reload", args => Reload(args.Discard)),
     ];
 
@@ -117,6 +118,66 @@ public sealed class MapSubject(
         return Use(Read(map.Store));
     }
 
+    // The other map is read as any that is opened, so the undo history ends here. Null when the user did not say where it goes.
+    private SavedAs? SaveAs(string? typed)
+    {
+        var map = Need();
+        if (PlaceFor(map.Store, typed) is not { } place)
+        {
+            return null;
+        }
+
+        if (IsAt(map.Store, place))
+        {
+            return new SavedAs(InfoOf(map), map.Save().Note);
+        }
+
+        var note = map.SaveAs(place);
+        return new SavedAs(Use(Read(StoreAt(place.Path))), note);
+    }
+
+    // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.
+    private MapPlace? PlaceFor(IMapStore store, string? typed)
+    {
+        MapPlace? asked = null;
+        MapPlace place;
+        if (typed == null)
+        {
+            asked = Window.AskNewMap(Texts.Get("choose.saveAs"), new MapPlace(store.Path, !store.IsArchive));
+            if (asked == null)
+            {
+                return null;
+            }
+
+            place = asked.Named();
+        }
+        else
+        {
+            place = new MapPlace(MapFiles.OnDisk(() => FullPath(typed)), !store.IsArchive).Named();
+        }
+
+        return place != asked && !IsAt(store, place) && Path.Exists(place.Path)
+            ? throw new RefusedException(MapError.PlaceTaken, Texts.Get("map.taken", ("path", place.Path)))
+            : place;
+    }
+
+    private static string FullPath(string typed)
+    {
+        try
+        {
+            return Path.GetFullPath(typed);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            throw new IOException(e.Message, e);
+        }
+    }
+
+    private static bool IsAt(IMapStore store, MapPlace place) =>
+        place.Folder != store.IsArchive && PlainPath(place.Path).Equals(PlainPath(store.Path), StringComparison.OrdinalIgnoreCase);
+
+    private static string PlainPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
     private static IMapStore StoreAt(string path)
     {
         try
@@ -161,17 +222,10 @@ public sealed class MapSubject(
         }
     }
 
-    private string? Ask(bool archive)
-    {
-        if (dialogs == null)
-        {
-            throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
-        }
+    private IDialogs Window => dialogs ?? throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
 
-        return archive
-            ? dialogs.AskArchive(Texts.Get("choose.archive"))
-            : dialogs.AskFolder(Texts.Get("choose.folder"));
-    }
+    private string? Ask(bool archive) =>
+        archive ? Window.AskArchive(Texts.Get("choose.archive")) : Window.AskFolder(Texts.Get("choose.folder"));
 
     // Given once, so a page that is loaded again does not open it again.
     private string? TakeStartup()
@@ -225,6 +279,17 @@ public sealed record OpenArgs(string Path, bool Discard = false);
 /// <summary>What <c>map.ask</c> takes.</summary>
 /// <param name="Archive">True to ask for an archive, false for a folder.</param>
 public sealed record AskArgs(bool Archive);
+
+/// <summary>What <c>map.saveAs</c> takes.</summary>
+/// <param name="Path">
+/// Where the map goes, for a page with no window to ask in; null to ask the user. It is kept as the open one is, as an archive or a folder.
+/// </param>
+public sealed record SaveAsArgs(string? Path = null);
+
+/// <summary>The map that another was saved as, which is open now in its place.</summary>
+/// <param name="Map">It, as <c>map.open</c> gives it.</param>
+/// <param name="Note">What the user should know about the save, as that of <c>map.save</c>; empty for nothing.</param>
+public sealed record SavedAs(MapInfo Map, string Note);
 
 /// <summary>What <c>map.reload</c> takes.</summary>
 /// <param name="Discard">True to drop its unsaved edits.</param>
