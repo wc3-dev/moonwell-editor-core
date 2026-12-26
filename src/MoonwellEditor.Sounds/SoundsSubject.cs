@@ -12,7 +12,6 @@ public sealed class SoundsSubject(MapSubject map) : Subject("sounds")
     [
         Command.Of("list", () => Part.Shown()),
         Command.Of("game", () => Part.Game.All),
-        Command.Of("imported", () => Part.Imported()),
         Command.Of<SoundFileArgs, SoundFileView>("file", File),
         Command.Of<AddSoundsArgs, IReadOnlyList<int>>("add", args => Part.Add(args.Paths, args.Music)),
         Command.Do<RenameSoundArgs>("rename", args => Part.Rename(args.Number, args.Name)),
@@ -33,7 +32,8 @@ public sealed class SoundsSubject(MapSubject map) : Subject("sounds")
     {
         var part = Part;
         var file = part.FileOf(args.Path);
-        return new SoundFileView(file.Format, file.Milliseconds, part.HasFile(args.Path));
+        var own = part.OwnPathOf(args.Path);
+        return new SoundFileView(file.Format, file.Milliseconds, own != null, own ?? args.Path);
     }
 }
 

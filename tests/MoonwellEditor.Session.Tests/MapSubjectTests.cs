@@ -250,7 +250,7 @@ public sealed class MapSubjectTests
 
         public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
 
-        public IReadOnlyList<string>? AskFiles(string text) => null;
+        public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => null;
 
         public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => null;
     }

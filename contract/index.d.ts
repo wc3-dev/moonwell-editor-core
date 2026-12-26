@@ -214,7 +214,6 @@ export type Bridge = {
       add: { args: AddSoundsArgs; answer: number[] };
       file: { args: SoundFileArgs; answer: SoundFileView };
       game: { args: Record<string, never>; answer: GameSound[] };
-      imported: { args: Record<string, never>; answer: string[] };
       list: { args: Record<string, never>; answer: SoundsView };
       remove: { args: SoundNumbersArgs; answer: null };
       rename: { args: RenameSoundArgs; answer: null };
@@ -494,6 +493,8 @@ export declare const soundRules: {
   readonly mostDistance: number;
   /** How many channels there are, by their numbers from 0 on. */
   readonly channels: number;
+  /** What a sound's file can be called. The game goes by what is in it, so one kind can stand under the name of another. */
+  readonly extensions: readonly string[];
   /** The effects. */
   readonly effects: readonly string[];
 };
@@ -815,6 +816,8 @@ export type ChooseImportsArgs = {
   into: string;
   /** The files and folders; null to ask the user, where there is a window. */
   paths?: string[] | null;
+  /** What the files can be (`.wav`), when only some kinds are of use. Others are left out. */
+  extensions?: string[] | null;
 };
 
 /** A file on the computer that can be imported. */
@@ -2593,6 +2596,8 @@ export type SoundFileView = {
   milliseconds: number;
   /** Whether it is one that the map has itself, in place of the game's or not. */
   imported: boolean;
+  /** Where it is, to load it from and to put another one in its place: the map can have it with another extension than was asked for. */
+  path: string;
 };
 
 /** What a sound's file is, which its first bytes say: the game keeps many under the name of another kind. */

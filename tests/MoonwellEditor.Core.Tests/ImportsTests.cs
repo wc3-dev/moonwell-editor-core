@@ -107,6 +107,8 @@ public sealed class ImportsTests : IDisposable
         await map.Page.Ask("imports.export", new { paths = new[] { @"x\a.txt" }, file = InDisk("one.txt") });
         Assert.Equal([1], File.ReadAllBytes(InDisk("one.txt")));
         Assert.Equal("noDialogs", await map.Page.Refused("imports.export", new { paths = new[] { "b.txt" } }));
+        Assert.Empty((await map.Page.Ask(
+            "imports.choose", new { folder = false, into = "", paths = new[] { InDisk("a.txt") }, extensions = new[] { ".wav" } })).EnumerateArray());
         Assert.Equal("disk", await map.Page.Refused("imports.choose", new { folder = false, into = "", paths = new[] { InDisk("nowhere") } }));
     }
 

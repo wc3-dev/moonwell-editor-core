@@ -351,6 +351,8 @@ happens when the first sound is asked for, once for each game folder.
   Editor's 4 seconds.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
+- **A map's file comes before the game's of the same path,** and there the extension does not count either (`GameSounds.InMap`), as
+  seen in the game (3.0.1). So any of the four kinds can take the place of a sound, under the name that it has.
 - **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
   names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
   regions and cameras too.

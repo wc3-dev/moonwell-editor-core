@@ -15,7 +15,7 @@ internal sealed partial class SoundLengths
     private readonly HashSet<string> _changed;
 
     private SoundLengths(IEnumerable<string> changed) =>
-        _changed = changed.Where(SoundFile.IsNamedSo).Select(Plain).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _changed = changed.Where(SoundFile.IsNamedSo).Select(GameSounds.PlainOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Those of no script.</summary>
     public static SoundLengths None { get; } = new([]);
@@ -49,13 +49,11 @@ internal sealed partial class SoundLengths
     public int? Of(Sound sound)
     {
         var written = JassLiteral.String(sound.FilePath)[1..^1];
-        return _changed.Contains(Plain(sound.FilePath)) ? null
+        return _changed.Contains(GameSounds.PlainOf(sound.FilePath)) ? null
             : _bySound.TryGetValue((sound.Name, written), out var own) ? own
             : _byPath.TryGetValue(written, out var other) ? other
             : null;
     }
-
-    private static string Plain(string path) => path.Replace('/', '\\');
 
     [GeneratedRegex(@"^\s*(?:set )?(?<name>gg_snd_\w+) = CreateSound\(\s*""(?<path>(?:[^""\\]|\\.)*)""")]
     private static partial Regex Made();

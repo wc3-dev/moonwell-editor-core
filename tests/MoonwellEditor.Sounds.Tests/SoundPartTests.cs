@@ -30,7 +30,6 @@ public sealed class SoundPartTests : IDisposable
         Assert.Equal(1, shown.Sounds[2].Pitch);
         Assert.Equal(3000, shown.Sounds[2].DistanceCutoff);
         Assert.True(shown.Sounds[3].Imported);
-        Assert.Equal([Tone], sounds.Imported());
 
         // An edit that is taken back leaves the file as it was.
         sounds.Remove([loop.Number]);

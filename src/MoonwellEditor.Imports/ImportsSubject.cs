@@ -60,13 +60,16 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
     // Null when the user chose none.
     private IReadOnlyList<ChosenFile>? Choose(ChooseImportsArgs args)
     {
-        return (args.Paths ?? Ask()) is { } paths ? DiskFiles.Gather(paths, args.Into) : null;
+        return (args.Paths ?? Ask()) is { } paths ? [.. DiskFiles.Gather(paths, args.Into).Where(IsWanted)] : null;
+
+        bool IsWanted(ChosenFile file) =>
+            args.Extensions == null || args.Extensions.Contains(Path.GetExtension(file.Source), StringComparer.OrdinalIgnoreCase);
 
         IReadOnlyList<string>? Ask()
         {
             if (!args.Folder)
             {
-                return Window.AskFiles(Texts.Get("choose.imports"));
+                return Window.AskFiles(Texts.Get("choose.imports"), args.Extensions);
             }
 
             string[]? folder = Window.AskFolder(Texts.Get("choose.importFolder")) is { } path ? [path] : null;
@@ -221,7 +224,9 @@ public static class ImportRules
 /// <param name="Folder">Whether to ask for a folder with all that is in it, else for files.</param>
 /// <param name="Into">The folder of the map the files go to (<c>war3mapImported</c>); empty for none.</param>
 /// <param name="Paths">The files and folders; null to ask the user, where there is a window.</param>
-public sealed record ChooseImportsArgs(bool Folder, string Into, IReadOnlyList<string>? Paths = null);
+/// <param name="Extensions">What the files can be (<c>.wav</c>), when only some kinds are of use. Others are left out.</param>
+public sealed record ChooseImportsArgs(
+    bool Folder, string Into, IReadOnlyList<string>? Paths = null, IReadOnlyList<string>? Extensions = null);
 
 /// <summary>A file on the computer that can be imported.</summary>
 /// <param name="Source">Its full path.</param>

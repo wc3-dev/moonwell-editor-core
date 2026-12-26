@@ -121,17 +121,8 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     /// <summary>What a sound's file is, by its path in the map.</summary>
     internal SoundFile FileOf(string path) => game.FileOf(path, map.ReadImport);
 
-    /// <summary>Whether the map has a file at a path itself.</summary>
-    internal bool HasFile(string path) => map.ReadImport(path.Replace('/', '\\')) != null;
-
-    /// <summary>Paths of the sounds that the map has files of.</summary>
-    internal IReadOnlyList<string> Imported() =>
-    [
-        .. ImportList.Paths(map.Now(ImportList.FileName))
-            .Where(SoundFile.IsNamedSo)
-            .Select(path => path.Replace('\\', '/'))
-            .Order(StringComparer.OrdinalIgnoreCase),
-    ];
+    /// <summary>The path of the map's own file that the game plays for a path; null when that is the game's, or none.</summary>
+    internal string? OwnPathOf(string path) => GameSounds.InMap(path, map.ReadImport)?.Path;
 
     /// <summary>
     /// Adds sounds of the game's or of the map's own files, as World Editor does, and gives their numbers. A second one of the same
@@ -239,7 +230,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
 
     private OwnSound NewOf(string path, string name, bool music) =>
         game.Find(path) is { } sound ? OwnSound.OfGame(++_last, name, sound, game.Label(sound.Label), music)
-        : HasFile(path) ? OwnSound.OfMap(++_last, name, path, music)
+        : OwnPathOf(path) != null ? OwnSound.OfMap(++_last, name, path, music)
         : throw new RefusedException(SoundError.NoSoundFile, Texts.Get("sound.noFile", ("path", path)));
 
     private void Do(Func<Edit, ImmutableList<OwnSound>, ImmutableList<OwnSound>> make)

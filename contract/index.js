@@ -106,5 +106,6 @@ export const soundRules = Object.freeze({
   mostPitch: 2,
   mostDistance: 100000,
   channels: 23,
+  extensions: [".wav",".mp3",".ogg",".flac"],
   effects: ["DefaultEAXON","SpellsEAX","DoodadsEAX","CombatSoundsEAX","MissilesEAX","KotoDrumsEAX","HeroAcksEAX"],
 });

@@ -13,7 +13,10 @@ public sealed record SoundsView(IReadOnlyList<SoundView> Sounds, string? Problem
 /// <param name="Format">What kind it is; unknown for one that is not there.</param>
 /// <param name="Milliseconds">How long it plays; 0 when that is not known.</param>
 /// <param name="Imported">Whether it is one that the map has itself, in place of the game's or not.</param>
-public sealed record SoundFileView(SoundFormat Format, int Milliseconds, bool Imported);
+/// <param name="Path">
+/// Where it is, to load it from and to put another one in its place: the map can have it with another extension than was asked for.
+/// </param>
+public sealed record SoundFileView(SoundFormat Format, int Milliseconds, bool Imported, string Path);
 
 /// <summary>One of the map's sounds, or a piece of its music.</summary>
 /// <param name="Number">Its number while the map is open.</param>

@@ -1,3 +1,4 @@
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 
 namespace MoonwellEditor.Sounds;
@@ -25,6 +26,11 @@ public static class SoundRules
 
     /// <summary>How many channels there are, by their numbers from 0 on.</summary>
     public static int Channels => 23;
+
+    /// <summary>
+    /// What a sound's file can be called. The game goes by what is in it, so one kind can stand under the name of another.
+    /// </summary>
+    public static IReadOnlyList<string> Extensions => SoundFile.Extensions;
 
     /// <summary>The effects.</summary>
     public static IReadOnlyList<string> Effects { get; } =
