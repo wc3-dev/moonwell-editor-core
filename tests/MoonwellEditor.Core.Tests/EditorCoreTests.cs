@@ -425,7 +425,7 @@ public sealed class EditorCoreTests
         {
             var spots = new[] { new { x, y = 0 } };
             var numbers = await page.Ask("terrain.place", new { kind, typeId, owner = 0, spots });
-            return Text(await page.Ask("terrain.properties", new { number = numbers[0].GetInt32() }), "ref")!;
+            return Text((await page.Ask("terrain.properties", new { numbers = new[] { numbers[0].GetInt32() } })).GetProperty("shown"), "ref")!;
         }
 
         var unit = await Place("unit", "hfoo", 0);
@@ -500,7 +500,7 @@ public sealed class EditorCoreTests
         await page.Ask("map.open", new { path = files.Map });
         var things = (await page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray().ToList();
         var number = things.First(thing => Text(thing, "kind") == "destructable").GetProperty("number").GetInt32();
-        var tree = Text(await page.Ask("terrain.properties", new { number }), "ref")!;
+        var tree = Text((await page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("shown"), "ref")!;
         Assert.False(IsScripts(files.Map, tree));
 
         var parent = (await page.Ask("triggers.tree")).GetProperty("items")[0].GetProperty("id").GetInt32();

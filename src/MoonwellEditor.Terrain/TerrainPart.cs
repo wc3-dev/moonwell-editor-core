@@ -147,6 +147,15 @@ public sealed class TerrainPart : IMapPart
     /// <summary>The properties of a placed thing.</summary>
     internal ThingProperties Properties(int number) => Terrain.Properties.Of(State, number, State.Need(number));
 
+    /// <summary>What some placed things have in common. Those that are gone from the map are left out.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>: all of them are gone.</exception>
+    internal SharedProperties Shared(IReadOnlyList<int> numbers)
+    {
+        var there = numbers.Where(State.Things.All.ContainsKey).ToList();
+        var asked = there.Count > 0 ? there : [.. numbers.Take(1)];
+        return SharedProperties.Of([.. asked.Select(Properties)]);
+    }
+
     /// <summary>What the map's tileset is made of, where the map is shown in the graphics mode chosen.</summary>
     internal TilesetView TilesetOf(GraphicsMode chosen) => WholeGround.TilesetOf(State, Shown(chosen));
 

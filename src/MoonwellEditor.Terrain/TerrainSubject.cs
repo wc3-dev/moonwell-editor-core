@@ -39,7 +39,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Do<OwnArgs>("own", args => Terrain.Do(edit => ThingEdits.Own(edit, args))),
         Command.Do<ThingsArgs>("remove", args => Terrain.Do(edit => ThingEdits.Remove(edit, args))),
         Command.Of<ReplaceThingsArgs, int>("replaceThings", args => Terrain.Do(edit => ThingEdits.Replace(edit, args))),
-        Command.Of<ThingArgs, ThingProperties>("properties", args => Terrain.Properties(args.Number)),
+        Command.Of<ThingsArgs, SharedProperties>("properties", args => Terrain.Shared(args.Numbers)),
         Command.Do<SetPropertiesArgs>("setProperties", args => Terrain.Do(edit => Properties.Set(edit, args))),
         Command.Of<SetRegionArgs, int>("setRegion", args => Terrain.Do(edit => MarkEdits.Set(edit, args))),
         Command.Of<SetCameraArgs, int>("setCamera", args => Terrain.Do(edit => MarkEdits.Set(edit, args))),

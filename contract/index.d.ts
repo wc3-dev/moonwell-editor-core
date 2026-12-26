@@ -133,7 +133,7 @@ export type Bridge = {
       place: { args: PlaceArgs; answer: number[] };
       placeType: { args: PlaceTypeArgs; answer: PlaceType };
       players: { args: Record<string, never>; answer: PlacePlayer[] };
-      properties: { args: ThingArgs; answer: ThingProperties };
+      properties: { args: ThingsArgs; answer: SharedProperties };
       remove: { args: ThingsArgs; answer: null };
       removeMarks: { args: MarksArgs; answer: null };
       replaceThings: { args: ReplaceThingsArgs; answer: number };
@@ -1764,6 +1764,8 @@ export type Scene = {
   faintOutside: boolean;
   /** Whether the map's file has room for a doodad's or a destructable's tilt. */
   tilts: boolean;
+  /** The tileset's name, `Lordaeron Summer`. */
+  tilesetName: string;
 };
 
 /** One of the tileset's lights at noon. */
@@ -2003,6 +2005,18 @@ export type SettleArgs = {
   numbers: number[] | null;
 };
 
+/** What some placed things have in common. */
+export type SharedProperties = {
+  /** The first of them; what it does not have itself, such as a unit a scale, is of the first that has it. */
+  shown: ThingProperties;
+  /** The values that any of them has. */
+  has: ThingValue[];
+  /** Those that are not the same for all that have them. */
+  differ: ThingValue[];
+  /** Whether they are all of one type. */
+  oneType: boolean;
+};
+
 /** The models the game lays along the water's shore, particle emitters all. */
 export type ShoreLook = {
   /** The model for a tile the shore runs straight through (`shoreSFile`). */
@@ -2147,12 +2161,6 @@ export type ThemeText = {
   text: string;
 };
 
-/** A placed thing. */
-export type ThingArgs = {
-  /** Its number. */
-  number: number;
-};
-
 /** What kind of thing is placed. */
 export type ThingKind = "unit" | "item" | "startLocation" | "destructable" | "doodad";
 
@@ -2235,6 +2243,9 @@ export type ThingSpot = {
   /** Where it goes. */
   y: number;
 };
+
+/** A value of a placed thing that can be set (ThingValues). */
+export type ThingValue = "x" | "y" | "z" | "facing" | "scaleX" | "scaleY" | "scaleZ" | "variation" | "fixedHeight" | "life" | "owner" | "health" | "mana" | "gold" | "acquisition" | "level" | "strength" | "agility" | "intelligence" | "color" | "waygate" | "items" | "abilities" | "drops" | "random";
 
 /** What to change of placed things, as ThingProperties has it; what is null stays as each has it. */
 export type ThingValues = {

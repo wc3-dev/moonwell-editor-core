@@ -436,6 +436,34 @@ public sealed class ThingEditsTests
         Assert.Empty(after.Drops);
     }
 
+    [InstallFact]
+    public void Things_share_the_values_that_are_the_same_for_all_that_have_them()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var knight = map.Place(ThingKind.Unit, "hkni", x, y, 1);
+        var hero = map.Place(ThingKind.Unit, "Hpal", x + 128, y, 1, overlap: true);
+        var tree = map.Place(ThingKind.Destructable, "LTlt", x, y + 256, overlap: true);
+        IReadOnlyList<HeldItem> claws = [new HeldItem(0, "ratf")];
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([knight, hero], new ThingValues(Health: 50, Items: claws))));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([hero], new ThingValues(Level: 5, Mana: 10))));
+
+        var units = map.Terrain.Shared([knight, hero]);
+        Assert.False(units.OneType);
+        Assert.Equal(("hkni", 50, 5), (units.Shown.TypeId, units.Shown.Health, units.Shown.Level));
+        Assert.Contains(ThingValue.Strength, units.Has);
+        Assert.DoesNotContain(ThingValue.ScaleX, units.Has);
+        // They stand beside each other. Their items are two lists that hold the same.
+        Assert.Equal([ThingValue.X, ThingValue.Mana], units.Differ);
+
+        var all = map.Terrain.Shared([knight, tree, 99_999]);
+        Assert.Equal(map.Terrain.Properties(tree).ScaleX, all.Shown.ScaleX);
+        Assert.Contains(ThingValue.Life, all.Has);
+        Assert.Contains(ThingValue.Drops, all.Has);
+        Assert.True(map.Terrain.Shared([tree]) is { OneType: true, Differ: [] });
+        Assert.Equal(TerrainError.NoThing, Assert.Throws<RefusedException>(() => map.Terrain.Shared([99_999])).Code);
+    }
+
     // What World Editor's script makes of a 0 (3.0.1, 2026-12-24).
     [InstallFact]
     public void A_life_or_mana_of_nothing_is_the_types()

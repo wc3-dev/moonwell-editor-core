@@ -123,7 +123,7 @@ public static class Samples
             await page.Ask("terrain.changes", new { since = 4, mode = "de" });
             await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });
             await page.Ask("terrain.changes", new { since = 5, mode = "de" });
-            await page.Ask("terrain.properties", new { number = 999 });
+            await page.Ask("terrain.properties", new { numbers = new[] { 999 } });
             await page.Ask("map.save");
         }),
     };

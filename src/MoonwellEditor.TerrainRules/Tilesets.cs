@@ -41,7 +41,8 @@ public static class Tilesets
         ? TerrainTypeProvider.GetCliffTypes(tileset).Select(type => ((int)type).ToRawcode())
         : [];
 
-    private static string NameOf(Tileset tileset) => tileset switch
+    /// <summary>A tileset's name, <c>Lordaeron Summer</c>.</summary>
+    public static string NameOf(Tileset tileset) => tileset switch
     {
         Tileset.Ashenvale => Texts.Get("terrain.tileset.ashenvale"),
         Tileset.Barrens => Texts.Get("terrain.tileset.barrens"),
