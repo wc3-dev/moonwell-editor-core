@@ -206,6 +206,23 @@ public sealed class EditorCoreTests
         Assert.Equal((await other.Core.File("/terrain/things", "?number=1"))!.Bytes, things!.Bytes);
     }
 
+    // The window's thread starts the core, and may have ended by the time the game's data is there.
+    [Fact]
+    public async Task Once_started_it_does_without_the_thread_it_was_started_on()
+    {
+        using var page = new Page();
+        var thread = new WindowsThread();
+        var own = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(thread);
+        var started = page.Core.Start();
+        SynchronizationContext.SetSynchronizationContext(own);
+
+        await started;
+        await page.Core.Idle();
+
+        Assert.Equal(0, thread.Asked);
+    }
+
     // The contract has only the codes that a subject lists, also those another subject refuses it with (Page.Refused looks).
     [Fact]
     public async Task Without_a_map_or_the_games_data_a_command_is_refused_with_a_code_its_subject_lists()
@@ -638,5 +655,19 @@ public sealed class EditorCoreTests
     {
         var part = state.GetProperty("parts").GetProperty("objects");
         return (part.GetProperty("version").GetInt32(), part.GetProperty("changes").GetInt32());
+    }
+
+    /// <summary>What a window's thread is to what it awaits. It counts how often it is asked to go on.</summary>
+    private sealed class WindowsThread : SynchronizationContext
+    {
+        private int _asked;
+
+        public int Asked => _asked;
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Interlocked.Increment(ref _asked);
+            base.Post(d, state);
+        }
     }
 }

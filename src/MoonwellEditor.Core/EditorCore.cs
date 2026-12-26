@@ -93,7 +93,8 @@ public sealed class EditorCore : IDisposable
         if ((_host.GameExport ?? _host.GameFolder ?? _settings.GameFolder ?? GameInstall.Find()) is { } folder)
         {
             _game.Load(folder);
-            _ = ReadAhead();
+            // Not on the thread this is called on: the window's may have ended once the data is there.
+            _ = Task.Run(ReadAhead);
         }
 
         return _game.Loading;
