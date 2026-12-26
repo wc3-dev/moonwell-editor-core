@@ -17,6 +17,7 @@ file is the list of what a module may use.
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
+| Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
@@ -31,9 +32,10 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
-terrain (`terrain`), its lights (`light`), its imported files (`imports`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`),
-the user's settings (`settings`), the window (`window`), the terminal's shells (`terminal`), and the map played in the game
-(`play`). Each is one class that derives from `Subject` in its own module, and lists
+terrain (`terrain`), its lights (`light`), its imported files (`imports`), its sounds (`sounds`), its triggers (`triggers`), the
+game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the window (`window`), the terminal's
+shells (`terminal`), and the map played in the game (`play`). Each is one class that derives from `Subject` in its own module, and
+lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -116,6 +118,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Follow` hears of the things that an edit of another part gave other names in the script (`OpenMap.Renamed`), and adds its
   steps to that edit. So the triggers go on using a renamed region, and one undo takes back both.
+- `Forget` hears the same way of things that are gone (`OpenMap.Removed`), so that nothing is left that names one: a trigger's
+  parameter holds nothing then, and a region has no sound.
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
   out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
@@ -127,9 +131,9 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file has other bytes on disk. A new date alone, as a copy or a sync gives a file, is no change.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of imports,
-   and the script last, as it is made from the files before it. It is still written first (`SaveFiles.PutAhead`), so that a folder's
-   save that fails part way makes it again the next time.
+   matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
+   imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
+   (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved is deleted
    (`SaveFiles.Remove`), after everything else is written.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
@@ -171,12 +175,13 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 (Definitive Edition).
 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
-- `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out. It is asked for by the number the
-  scene has; the last few are kept.
-- `terrain.lights`: what lights the map at an hour of the day. The scene has that at noon. It depends on the version of a part of
-  its own, `light`.
-- `terrain.things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
+- `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out.
+- `/terrain/things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
   selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
+  What many things have alike is in it once (`ThingTable`). `terrain.things` answers the same, for when only the objects changed.
+
+The two files are asked for by the number the scene has; the last few are kept. `terrain.lights` has what lights the map at another
+hour of the day than the scene's, which is noon. It depends on the version of a part of its own, `light`.
 
 A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.
@@ -186,6 +191,20 @@ Textures and models come from `/assets/file`: the map's own file first, then the
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it at an hour, `Water`
 how the water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
+
+### How it shows soon
+
+A map in Definitive Edition has a thousand megabytes of textures, and the user is to see it at once.
+
+- **What a map is drawn from is made before the page asks** (`EditorCore.DrawAhead`): as soon as the map is open, and a bit later
+  for the other graphics modes, so a switch finds it ready. `TerrainPart.Drawn` keeps it for each mode until an edit.
+- **The map to open first is read while the page loads** (`MapSubject.ReadAhead`), beside the line of the map's commands: none of
+  them reaches it before `map.open`, and that waits until it is read.
+- **A texture comes in two parts.** With `side`, `/assets/file` leaves out the images of a DDS that are longer (`ShortDds`). The
+  header stays as it was, so the page knows by the length what is missing. It shows what is there, and asks for the whole later.
+- **Only what is asked for is unpacked** (`PackedFiles`). The game's storage has its files in pieces of 256 KB, each packed by
+  itself. Where a file is, `Moonwell.GameData` knows but does not tell, so `PackedFiles` reads its private fields. A version of
+  that package with other fields would only make the editor slow, as Moonwell then reads each file whole: a test fails on it.
 
 ## The terrain as it is edited
 
@@ -287,7 +306,7 @@ folder; its save drops them from an archive, so an edit lists them.
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
 - **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
-  shows as soon as it is imported.
+  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
@@ -311,9 +330,29 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
 - **`FileUses` never holds a file** (`OpenMap.Read` does): only looking at what is used must not have a save refused.
-- **`SoundFilesPart` has the map's sounds** (`war3map.w3s`) for their paths alone. `SoundPaths` puts the same ones in the lines that
-  World Editor made for them in the script.
 - **The page is told which files changed** (`assets.changed`), before `map.changed`: icons and models that it has are wrong then.
+
+## The map's sounds
+
+`war3map.w3s` names each sound of the map: its name in the script, its file, and its values. A piece of music is one too, of
+which only the name and the file count: the script has it as a text. `SoundPart` has them, and `GameSounds` what the game has: its
+sound tables (`UI\SoundInfo\*.slk`), whose rows say how the files they name are played. To read those takes over a second, so it
+happens when the first sound is asked for, once for each game folder.
+
+- **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
+  Editor's own. It does not read the table of music and gives each piece the same values.
+- **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
+- **In the script a sound with a row gets the row's values** by one call, and then only those that differ (`SoundsPart`). In Lua
+  World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
+  the script World Editor wrote for them.
+- **The script says how long a sound plays** (`SoundFile` reads it from the headers of the four kinds of file). What the script
+  says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
+  Editor's 4 seconds.
+- **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
+  without its extension, and what a file is comes from its first bytes.
+- **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
+  names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
+  regions and cameras too.
 
 ## A new map
 
@@ -335,9 +374,9 @@ World Editor makes what is placed on a map in its script, so a save that changed
 script again. That includes the units' own values that the script has, such as a team colour. A part of the map that puts one of
 `PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
 
-`PlacedPart.All` lists the parts: random groups, item tables, units and items, destructables, regions, cameras, camera bounds,
-start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes itself, and finds itself in a
-script.
+`PlacedPart.All` lists the parts: random groups, item tables, sounds and music, units and items, destructables, regions,
+cameras, camera bounds, start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes
+itself, and finds itself in a script.
 
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
   changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the

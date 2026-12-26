@@ -4,6 +4,8 @@ export const settingsRules = Object.freeze({
   writable: "^(?:settings\\.json|hotkeys\\.json|themes/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.json|schemas/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.schema\\.json)(?![\\s\\S])",
   gameFolder: "game.folder",
   reopenLastMap: "editor.reopenLastMap",
+  graphicsMode: "game.graphicsMode",
+  defaultGraphicsMode: "de",
   scale: "appearance.uiScale",
   scales: [80,100,120],
   defaultScale: 100,
@@ -94,4 +96,15 @@ export const importRules = Object.freeze({
   folder: "war3mapImported\\",
   roots: ["war3mapImported","_HD.w3mod","_DE.w3mod","_Teen.w3mod","_Locales"],
   locales: ["enUS","deDE","esES","frFR","itIT","koKR","plPL","ruRU","zhCN","zhTW","esMX","ptBR"],
+});
+
+export const soundRules = Object.freeze({
+  mostName: 83,
+  mostVolume: 127,
+  mostFade: 127,
+  leastPitch: 0.1,
+  mostPitch: 2,
+  mostDistance: 100000,
+  channels: 23,
+  effects: ["DefaultEAXON","SpellsEAX","DoodadsEAX","CombatSoundsEAX","MissilesEAX","KotoDrumsEAX","HeroAcksEAX"],
 });

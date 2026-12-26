@@ -9,6 +9,12 @@ namespace MoonwellEditor.Triggers;
 /// <param name="Expanded">Whether World Editor shows a category open.</param>
 public sealed record TreeItem(int Id, int? Parent, TriggerItemKind Kind, string Name, bool Enabled, bool Expanded);
 
+/// <summary>A trigger or a script that uses something on the map.</summary>
+/// <param name="Id">Its id; the map's own for the map's script.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="InText">Whether it names it in a text of the user's, which follows no change.</param>
+public sealed record TriggerUser(int Id, string Name, bool InText);
+
 /// <summary>A card of a category's grid.</summary>
 /// <param name="Id">The item's id.</param>
 /// <param name="Kind">What it is.</param>

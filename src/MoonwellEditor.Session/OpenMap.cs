@@ -63,6 +63,9 @@ public sealed class OpenMap
     /// <summary>The number a part has in <see cref="State"/>: another one after every change to it.</summary>
     public int VersionOf(IMapPart part) => _versions[part];
 
+    /// <summary>The same number of the files that the map has besides its own; 0 in a map that nobody edits those of.</summary>
+    public int ImportsVersion => Parts.FirstOrDefault(part => part is IMapImports) is { } part ? _versions[part] : 0;
+
     /// <summary>A subject's part of the map.</summary>
     public T Part<T>()
         where T : IMapPart =>
@@ -125,6 +128,22 @@ public sealed class OpenMap
             part.Follow(edit, names);
         }
     }
+
+    /// <summary>Has each part forget, in the same edit, the things that the edit takes from the map.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="names">The names they had in the script.</param>
+    public void Removed(Edit edit, IReadOnlySet<string> names)
+    {
+        foreach (var part in Parts)
+        {
+            part.Forget(edit, names);
+        }
+    }
+
+    /// <summary>
+    /// A file the map has besides its own, as it is now, saved or not, by its path with either slash; null when it has none.
+    /// </summary>
+    public byte[]? ReadImport(string path) => (Parts.OfType<IMapImports>().SingleOrDefault() ?? Store).ReadImport(path);
 
     /// <summary>Has each part follow, in the same edit, what the edit did to files of the map that its data may name.</summary>
     /// <param name="edit">The edit that is being made.</param>

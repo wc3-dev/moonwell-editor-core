@@ -45,6 +45,13 @@ public interface IMapPart
     {
     }
 
+    /// <summary>Forgets, in an edit of another part, things that are gone from the map: what named one names nothing.</summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="names">The names they had in the script.</param>
+    void Forget(Edit edit, IReadOnlySet<string> names)
+    {
+    }
+
     /// <summary>
     /// Every place in it, as it is now, that names a file by its path, whether the map has that file or not. Only looking must not
     /// keep a save from being made when a file is another one on disk by then, so what is read for it is read from the map itself.

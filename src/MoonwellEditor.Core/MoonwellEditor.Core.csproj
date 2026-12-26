@@ -9,6 +9,7 @@
     <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Light\MoonwellEditor.Light.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Sounds\MoonwellEditor.Sounds.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
     <ProjectReference Include="..\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />

@@ -88,54 +88,54 @@ public sealed class FileUsersTests
     }
 
     [Fact]
-    public async Task Sounds_and_the_loading_screen_follow_down_to_the_script()
+    public async Task Sounds_follow_down_to_the_script()
+    {
+        const string Horn = @"war3mapImported\Horn.wav";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Horn, Wave(1500)), (@"war3mapImported\Theme.wav", Wave(100)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "war3mapImported/Horn.wav" }, music = false });
+        await map.Page.Ask("sounds.add", new { paths = new[] { "war3mapImported/Theme.wav" }, music = true });
+        Assert.Equal("", await map.Save());
+        Assert.Equal(["sound Horn"], await Uses(map, Horn));
+        Assert.Contains("SetSoundDuration(gg_snd_Horn, 1500)", map.Script);
+
+        Assert.Empty(await Move(map, (Horn, @"Sound\Horn.wav"), (@"war3mapImported\Theme.wav", @"Sound\Theme.wav")));
+        Assert.Equal("", await map.Save());
+
+        Assert.Contains("gg_snd_Horn = CreateSound(\"Sound/Horn.wav\", false", map.Script);
+        Assert.Contains("SetSoundDuration(gg_snd_Horn, 1500)", map.Script);
+        Assert.Contains("gg_snd_Theme = \"Sound/Theme.wav\"", map.Script);
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
+        Assert.Equal(["Sound/Horn.wav", "Sound/Theme.wav"], reader.ReadMapSounds().Sounds.Select(sound => sound.FilePath));
+
+        // Another file at the same path plays for another time.
+        await Import(map.Page, replace: true, (@"Sound\Horn.wav", Wave(2500)));
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_Horn, 2500)", map.Script);
+
+        await map.Page.Ask("map.undo");
+        await map.Page.Ask("map.undo");
+        await map.Save();
+        Assert.Contains("gg_snd_Horn = CreateSound(\"war3mapImported/Horn.wav\", false", map.Script);
+        Assert.Contains("SetSoundDuration(gg_snd_Horn, 1500)", map.Script);
+    }
+
+    [Fact]
+    public async Task The_loading_screen_follows()
     {
         using var map = await ScriptedMap.Open();
         map.OnDisk.Write(
-        [
-            (MapSounds.FileName, Written(writer => writer.Write(new MapSounds(MapSoundsFormatVersion.v3)
-            {
-                Sounds =
-                {
-                    new Sound { Name = "gg_snd_Horn", FilePath = "war3mapImported/Horn.wav", EaxSetting = "", SoundName = "" },
-                    new Sound { Name = "gg_snd_Theme", FilePath = @"war3mapImported\Theme.mp3", EaxSetting = "", SoundName = "", Flags = SoundFlags.Music },
-                    new Sound { Name = "gg_snd_Lost", FilePath = @"war3mapImported\Lost.wav", EaxSetting = "", SoundName = "" },
-                },
-            }))),
-            ("war3map.lua", Encoding.UTF8.GetBytes(map.Script + """
-
-                function InitSounds()
-                gg_snd_Horn = CreateSound("war3mapImported/Horn.wav", false, false, false, 0, 0, "")
-                gg_snd_Theme = "war3mapImported\\Theme.mp3"
-                end
-                """)),
-            (MapInfo.FileName, Changed(map.OnDisk.Read(MapInfo.FileName)!, info => info.LoadingScreenPath = @"war3mapImported\Loading.mdx")),
-        ]);
+            [(MapInfo.FileName, Changed(map.OnDisk.Read(MapInfo.FileName)!, info => info.LoadingScreenPath = @"war3mapImported\Loading.mdx"))]);
         await map.Reopen();
-        await Import(
-            map, (@"war3mapImported\Horn.wav", ""), (@"war3mapImported\Theme.mp3", ""), (@"war3mapImported\Lost.wav", ""), (@"war3mapImported\Loading.mdx", ""));
-
-        Assert.Equal(["sound Horn"], await Uses(map, @"war3mapImported\Horn.wav"));
+        await Import(map, (@"war3mapImported\Loading.mdx", ""));
         Assert.Equal(["screen Loading screen"], await Uses(map, @"war3mapImported\Loading.mdx"));
 
-        Assert.Empty(await Move(
-            map,
-            (@"war3mapImported\Horn.wav", @"Sound\Horn.wav"),
-            (@"war3mapImported\Theme.mp3", @"Sound\Theme.mp3"),
-            (@"war3mapImported\Lost.wav", @"Sound\Lost.wav"),
-            (@"war3mapImported\Loading.mdx", @"Loading.mdx")));
-        var note = await map.Save();
-
-        Assert.Contains("gg_snd_Horn = CreateSound(\"Sound/Horn.wav\", false", map.Script);
-        Assert.Contains(@"gg_snd_Theme = ""Sound\\Theme.mp3""", map.Script);
-        Assert.Contains("gg_snd_Lost", note);
-        using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
-        Assert.Equal(["Sound/Horn.wav", @"Sound\Theme.mp3", @"Sound\Lost.wav"], reader.ReadMapSounds().Sounds.Select(sound => sound.FilePath));
+        Assert.Empty(await Move(map, (@"war3mapImported\Loading.mdx", "Loading.mdx")));
+        await map.Save();
         Assert.Equal("Loading.mdx", Info(map).LoadingScreenPath);
 
         await map.Page.Ask("map.undo");
         await map.Save();
-        Assert.Contains("gg_snd_Horn = CreateSound(\"war3mapImported/Horn.wav\", false", map.Script);
         Assert.Equal(@"war3mapImported\Loading.mdx", Info(map).LoadingScreenPath);
     }
 
@@ -195,7 +195,9 @@ public sealed class FileUsersTests
 
     private static Task Import(ScriptedMap map, params (string Path, string Text)[] files) => Import(map.Page, files);
 
-    private static async Task Import(Page page, params (string Path, string Text)[] files)
+    private static Task Import(Page page, params (string Path, string Text)[] files) => Import(page, replace: false, files);
+
+    private static async Task Import(Page page, bool replace, params (string Path, string Text)[] files)
     {
         var given = new List<object>();
         foreach (var (path, text) in files)
@@ -204,7 +206,32 @@ public sealed class FileUsersTests
             given.Add(new { path, upload = (await page.Ask("imports.upload", new { bytes })).GetInt32() });
         }
 
-        Assert.Equal(files.Length, (await page.Ask("imports.add", new { files = given })).GetProperty("added").GetArrayLength());
+        Assert.Equal(files.Length, (await page.Ask("imports.add", new { files = given, replace })).GetProperty("added").GetArrayLength());
+    }
+
+    // A sound of silence that plays so many milliseconds: 8 bytes each.
+    private static string Wave(int milliseconds)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream))
+        {
+            var length = milliseconds * 8;
+            writer.Write("RIFF"u8);
+            writer.Write(36 + length);
+            writer.Write("WAVEfmt "u8);
+            writer.Write(16);
+            writer.Write((short)1);
+            writer.Write((short)1);
+            writer.Write(8000);
+            writer.Write(8000);
+            writer.Write((short)1);
+            writer.Write((short)8);
+            writer.Write("data"u8);
+            writer.Write(length);
+            writer.Write(new byte[length]);
+        }
+
+        return Encoding.Latin1.GetString(stream.ToArray());
     }
 
     private static Task<List<string>> Uses(ScriptedMap map, string path) => Uses(map.Page, path);

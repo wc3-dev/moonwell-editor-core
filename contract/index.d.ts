@@ -157,7 +157,7 @@ export type Bridge = {
       sounds: { args: Record<string, never>; answer: string[] };
       stroke: { args: StrokeArgs; answer: null };
       tables: { args: Record<string, never>; answer: MapTables };
-      things: { args: ViewArgs; answer: PlacedThing[] };
+      things: { args: ViewArgs; answer: ThingTable };
       tileset: { args: ViewArgs; answer: TilesetView };
       turn: { args: TurnArgs; answer: null };
       weathers: { args: Record<string, never>; answer: WeatherKind[] };
@@ -165,8 +165,9 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: {
-      ground: GroundArgs;
+      ground: DrawingArgs;
       pathing: Record<string, never>;
+      things: DrawingArgs;
     };
     errors: TerrainError | MapError;
   };
@@ -207,6 +208,24 @@ export type Bridge = {
     files: Record<never, never>;
     errors: ImportsError | MapError | DialogError;
   };
+  /** The open map's sounds and music, and the game's and the map's files that can become one. */
+  sounds: {
+    commands: {
+      add: { args: AddSoundsArgs; answer: number[] };
+      file: { args: SoundFileArgs; answer: SoundFileView };
+      game: { args: Record<string, never>; answer: GameSound[] };
+      imported: { args: Record<string, never>; answer: string[] };
+      list: { args: Record<string, never>; answer: SoundsView };
+      remove: { args: SoundNumbersArgs; answer: null };
+      rename: { args: RenameSoundArgs; answer: null };
+      reset: { args: SoundNumbersArgs; answer: null };
+      set: { args: SetSoundsArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: SoundError | MapError;
+  };
   /** The open map's triggers. */
   triggers: {
     commands: {
@@ -237,6 +256,7 @@ export type Bridge = {
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
+      uses: { args: UsesArgs; answer: TriggerUses };
       variable: { args: ItemArgs; answer: VariableView };
     };
     tells: Record<never, never>;
@@ -290,6 +310,10 @@ export declare const settingsRules: {
   readonly gameFolder: string;
   /** In `settings.json`, whether the last map opens at start. */
   readonly reopenLastMap: string;
+  /** In `settings.json`, the graphics mode maps are shown in: `sd`, `hd` or `de`. */
+  readonly graphicsMode: string;
+  /** The graphics mode when none is chosen. */
+  readonly defaultGraphicsMode: string;
   /** In `settings.json`, the size of the whole page in percent, one of SettingsRules.Scales. */
   readonly scale: string;
   /** The sizes the page can have, in percent. */
@@ -454,6 +478,26 @@ export declare const importRules: {
   readonly locales: readonly string[];
 };
 
+/** What the values of a sound can be, as World Editor's Sound Editor has it (3.0.1). */
+export declare const soundRules: {
+  /** The most characters a name can have, without what the script puts in front of it. */
+  readonly mostName: number;
+  /** The loudest a sound can be. The quietest is 0. */
+  readonly mostVolume: number;
+  /** The highest rate a sound can fade at. The lowest is 0. */
+  readonly mostFade: number;
+  /** The lowest pitch. */
+  readonly leastPitch: number;
+  /** The highest pitch. */
+  readonly mostPitch: number;
+  /** The largest distance. The smallest is 0. */
+  readonly mostDistance: number;
+  /** How many channels there are, by their numbers from 0 on. */
+  readonly channels: number;
+  /** The effects. */
+  readonly effects: readonly string[];
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -504,6 +548,14 @@ export type AddLightPointArgs = {
   lamp: number;
   /** Which of the lamp's values. */
   quality: LightQuality;
+};
+
+/** What `sounds.add` takes. It gives the numbers of the new sounds, in the order of their paths. */
+export type AddSoundsArgs = {
+  /** Paths of the game's sounds, or of files the map has. */
+  paths: string[];
+  /** Whether they become music, which plays over all else and which the script has as a text. */
+  music: boolean;
 };
 
 /** A new variable. */
@@ -890,6 +942,12 @@ export type CurrentMap = {
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
 
+/** What `/terrain/ground` and `/terrain/things` take: a scene, as long as it is one of the last few asked for. The things are what `terrain.things` answers. */
+export type DrawingArgs = {
+  /** The scene's `ground`. */
+  number: number;
+};
+
 /** A set of what a thing drops: the game drops one item of each. */
 export type DropSet = {
   /** The items and their chances. */
@@ -992,6 +1050,8 @@ export type FileArgs = {
   mode?: GraphicsMode;
   /** The letter of the tileset it is shown on, which has some files of its own; none for the plain file. */
   tileset?: string | null;
+  /** Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is. */
+  side?: number | null;
 };
 
 /** One place in the open map that names a file. */
@@ -1109,14 +1169,18 @@ export type GameDataState = {
   game: string | null;
 };
 
+/** One of the game's own sound files. */
+export type GameSound = {
+  /** Its path, as World Editor writes it into a map. */
+  path: string;
+  /** The row of the game's sound tables it is played by, whose values it has; empty for none. */
+  label: string;
+  /** Whether it is music. */
+  music: boolean;
+};
+
 /** A graphics mode of the game, which has files and some values of its own. */
 export type GraphicsMode = "sd" | "hd" | "de";
-
-/** What `/terrain/ground` takes: a scene's ground, as long as it is one of the last few asked for. */
-export type GroundArgs = {
-  /** The scene's `ground`. */
-  number: number;
-};
 
 /** A picture that lies on the ground, whatever its shape, with its middle under what it belongs to. */
 export type GroundPicture = {
@@ -2051,6 +2115,14 @@ export type RenameItemArgs = {
   name: string;
 };
 
+/** What `sounds.rename` takes. Triggers and regions that have the sound follow. */
+export type RenameSoundArgs = {
+  /** The sound's number. */
+  number: number;
+  /** Its new name, of which only the letters, the digits and `_` count. */
+  name: string;
+};
+
 /** A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it. */
 export type ReplaceThingsArgs = {
   /** What both are. */
@@ -2117,13 +2189,13 @@ export type ScaleArgs = {
   percent: number;
 };
 
-/** What the map view draws in a graphics mode, but for the placed things (`terrain.things`) and the ground's corners and tiles, which go as bytes. */
+/** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */
 export type Scene = {
   /** The mode it is drawn in: the one asked for, or another when the map does not have that. */
   mode: GraphicsMode;
   /** The number of the last change it has: `terrain.changes` gives those since then. */
   number: number;
-  /** The number `/terrain/ground` gives this scene's ground by. */
+  /** The number `/terrain/ground` gives this scene's ground by, and `/terrain/things` what is placed on it. */
   ground: number;
   /** Corners a row; 0 when the map has no terrain. */
   columns: number;
@@ -2399,6 +2471,36 @@ export type SetRegionsArgs = {
   sound?: string | null;
 };
 
+/** What `sounds.set` takes. What is left out stays, and a number is kept to what it can be. */
+export type SetSoundsArgs = {
+  /** The numbers of the sounds. */
+  numbers: number[];
+  /** Whether it starts again at its end. */
+  looping?: boolean | null;
+  /** Whether it comes from a place. */
+  is3D?: boolean | null;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange?: boolean | null;
+  /** How loud it is. */
+  volume?: number | null;
+  /** How fast it gets loud when it starts. */
+  fadeIn?: number | null;
+  /** How fast it gets quiet when it ends. */
+  fadeOut?: number | null;
+  /** How high it is; 1 is as recorded. */
+  pitch?: number | null;
+  /** How near it is at its loudest. */
+  minDistance?: number | null;
+  /** From where on it gets no quieter. */
+  maxDistance?: number | null;
+  /** From where on it is not heard. */
+  distanceCutoff?: number | null;
+  /** The name of its effect. */
+  effect?: string | null;
+  /** The number of its channel. */
+  channel?: number | null;
+};
+
 /** What a variable becomes. */
 export type SetVariableArgs = {
   /** Its id. */
@@ -2472,6 +2574,86 @@ export type ShowArgs = {
 export type ShownLightsArgs = {
   /** The graphics mode the map shows in: the game has other lights in each. */
   mode: GraphicsMode;
+};
+
+/** Why a message about the map's sounds is refused. */
+export type SoundError = "soundFile" | "noSound" | "noSoundFile" | "soundNameTaken" | "notAName" | "noGameValues";
+
+/** What `sounds.file` takes. */
+export type SoundFileArgs = {
+  /** The path of a sound's file, as the map or the game has it. */
+  path: string;
+};
+
+/** What a sound's file is. */
+export type SoundFileView = {
+  /** What kind it is; unknown for one that is not there. */
+  format: SoundFormat;
+  /** How long it plays; 0 when that is not known. */
+  milliseconds: number;
+  /** Whether it is one that the map has itself, in place of the game's or not. */
+  imported: boolean;
+};
+
+/** What a sound's file is, which its first bytes say: the game keeps many under the name of another kind. */
+export type SoundFormat = "unknown" | "wav" | "mp3" | "ogg" | "flac";
+
+/** What takes the numbers of some of the map's sounds. */
+export type SoundNumbersArgs = {
+  /** The numbers. */
+  numbers: number[];
+};
+
+/** One of the map's sounds, or a piece of its music. */
+export type SoundView = {
+  /** Its number while the map is open. */
+  number: number;
+  /** Its name, without what the script puts in front of it. */
+  name: string;
+  /** The whole name, as triggers have it. */
+  scriptName: string;
+  /** The path of its file. */
+  path: string;
+  /** Whether it is music, of which only the file and the name count. */
+  music: boolean;
+  /** Whether its file is one of the map's. */
+  imported: boolean;
+  /** Whether the game has values for it, to which it can be reset. */
+  fromGame: boolean;
+  /** Whether it has others than those. */
+  changed: boolean;
+  /** Whether it starts again at its end. */
+  looping: boolean;
+  /** Whether it comes from a place. */
+  is3D: boolean;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange: boolean;
+  /** How loud it is. */
+  volume: number;
+  /** How fast it gets loud when it starts. */
+  fadeIn: number;
+  /** How fast it gets quiet when it ends. */
+  fadeOut: number;
+  /** How high it is; 1 is as recorded. */
+  pitch: number;
+  /** How near it is at its loudest. */
+  minDistance: number;
+  /** From where on it gets no quieter. */
+  maxDistance: number;
+  /** From where on it is not heard. */
+  distanceCutoff: number;
+  /** The name of its effect. */
+  effect: string;
+  /** The number of its channel. */
+  channel: number;
+};
+
+/** The map's sounds and music. */
+export type SoundsView = {
+  /** Each of them, in the file's order. */
+  sounds: SoundView[];
+  /** Why they cannot be edited; null when they can. */
+  problem: string | null;
 };
 
 /** What `light.start` takes: which of the game's lights the map's own goes on from. */
@@ -2571,7 +2753,7 @@ export type TerminalStarted = {
 export type TerrainChanges = {
   /** The number of the last change, for the page to ask with the next time. */
   number: number;
-  /** The whole scene, when the ground is another one (of another size, tileset or list of tiles) or this is the first time. */
+  /** The whole scene, with its ground and its things (Scene.Ground), when the ground is another one (of another size, tileset or list of tiles) or the changes since are not known any more. There is nothing else then. */
   scene: Scene | null;
   /** The bytes of the corners changed and the tiles round them (GroundRules). */
   ground: string | null;
@@ -2579,8 +2761,6 @@ export type TerrainChanges = {
   cliffs: CliffPatch | null;
   /** The pathing there. */
   pathing: PathingPatch | null;
-  /** Whether Things are all there are. */
-  allThings: boolean;
   /** The placed things that are new, or drawn another way. */
   things: PlacedThing[];
   /** The numbers of those that are not on the map any more. */
@@ -2622,6 +2802,38 @@ export type ThemeText = {
 
 /** What kind of thing is placed. */
 export type ThingKind = "unit" | "item" | "startLocation" | "destructable" | "doodad";
+
+/** What a placed thing has that others can have too: PlacedThing says what each is. */
+export type ThingLook = {
+  /** What it is. */
+  kind: ThingKind;
+  /** Its type's id. */
+  typeId: string;
+  /** Its type's name. */
+  name: string;
+  /** Its model's path. */
+  model: string;
+  /** The texture its model's replaceable texture takes; null for none. */
+  texture: string | null;
+  /** The player whose colour its team colour takes; -1 for none. */
+  player: number;
+  /** The player who owns it; -1 for none. */
+  owner: number;
+  /** Its tint, 0xRRGGBB. */
+  tint: number;
+  /** Which of its model's shapes it is. */
+  variation: number;
+  /** Its shadow image in Classic; null for none. */
+  shadow: UnitShadow | null;
+  /** Whether it is a destructable placed dead. */
+  dead: boolean;
+  /** The words its animations have in their names beside `stand`. */
+  animation: string;
+  /** The picture it lays on the ground under it; null for none. */
+  under: GroundPicture | null;
+  /** The room it takes up; null for none. */
+  body: Body | null;
+};
 
 /** Everything World Editor's dialog for a placed thing shows. */
 export type ThingProperties = {
@@ -2701,6 +2913,42 @@ export type ThingSpot = {
   x: number;
   /** Where it goes. */
   y: number;
+};
+
+/** All placed things, in less room than one by one: a map has many thousands, and most of what one has others have too. So that is there once, and the rest by columns, each with a value a thing. A map's 14,000 trees and doodads took 5.5 MB one by one, and longer to cross the bridge than to be worked out (measured 2026-12-26). */
+export type ThingTable = {
+  /** What the things have that others can have too, each once. */
+  looks: ThingLook[];
+  /** Where in Looks each thing's is. */
+  look: number[];
+  /** The things' numbers, PlacedThing.Number. */
+  number: number[];
+  /** The names triggers use for them; empty for one without. */
+  ref: string[];
+  /** Where they stand. */
+  x: number[];
+  /** Where they stand. */
+  y: number[];
+  /** Where they stand. */
+  z: number[];
+  /** Their facings. */
+  facing: number[];
+  /** Their scales along x. */
+  scaleX: number[];
+  /** Their scales along y. */
+  scaleY: number[];
+  /** Their scales along z. */
+  scaleZ: number[];
+  /** How far they are turned about their own x. */
+  roll: number[];
+  /** How far they are turned about their own y. */
+  pitch: number[];
+  /** How far their selection circles are across. */
+  circle: number[];
+  /** The scales the map has for them. */
+  scale: number[];
+  /** The facings the map has for them; Facing again for one without. */
+  fileFacing: number[];
 };
 
 /** A value of a placed thing that can be set (ThingValues). */
@@ -2887,6 +3135,24 @@ export type TriggerTree = {
   language: MapLanguage;
 };
 
+/** A trigger or a script that uses something on the map. */
+export type TriggerUser = {
+  /** Its id; the map's own for the map's script. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Whether it names it in a text of the user's, which follows no change. */
+  inText: boolean;
+};
+
+/** What uses some things on the map. */
+export type TriggerUses = {
+  /** The triggers and scripts that name one, in the tree's order. */
+  users: TriggerUser[];
+  /** The names of the triggers that would miss a value without them. Until each has another, the script keeps the triggers it has. */
+  emptied: string[];
+};
+
 /** A trigger, a script or a comment. */
 export type TriggerView = {
   /** Its id. */
@@ -2981,6 +3247,12 @@ export type UploadArgs = {
   bytes: string;
   /** The number the first piece got; null for that one. */
   upload?: number | null;
+};
+
+/** Things on the map. */
+export type UsesArgs = {
+  /** Their names in the script, such as `gg_snd_Horn`. */
+  names: string[];
 };
 
 /** What a variable is. */

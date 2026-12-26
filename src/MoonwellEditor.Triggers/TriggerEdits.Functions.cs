@@ -34,7 +34,8 @@ public sealed partial class TriggerEdits
             var before = from.VariableOf(parameter.Value);
             parameter.Value = State.NameHere(parameter.Value, from);
             var now = State.VariableOf(parameter.Value);
-            if (before?.Type != now?.Type
+            if (parameter.Value.Length == 0
+                || before?.Type != now?.Type
                 || (now is { IsArray: true } && watched.Contains(parameter))
                 || (now == null && MapNames.TypeOf(parameter.Value) == "trigger" && !State.ScriptNames.Contains(parameter.Value)))
             {

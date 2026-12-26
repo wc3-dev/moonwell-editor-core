@@ -17,8 +17,8 @@ public sealed class GameAssets : IDisposable, IGameFiles
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // An install put aside for another stays open until the end: a request may still be reading it.
-    private readonly List<GameFiles> _retired = [];
-    private volatile GameFiles? _files;
+    private readonly List<Opened> _retired = [];
+    private volatile Opened? _opened;
 
     // The install's tables, opened when the first is asked for, and the folders listed. Both are the install's alone.
     private readonly Lock _install = new();
@@ -50,12 +50,16 @@ public sealed class GameAssets : IDisposable, IGameFiles
     {
         lock (_install)
         {
-            if (_files is { } before && before != files)
+            if (_opened?.Files != files)
             {
-                _retired.Add(before);
+                if (_opened is { } before)
+                {
+                    _retired.Add(before);
+                }
+
+                _opened = new Opened(files, new PackedFiles(files.Storage));
             }
 
-            _files = files;
             _tables = null;
             _lists.Clear();
         }
@@ -84,12 +88,25 @@ public sealed class GameAssets : IDisposable, IGameFiles
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
         FromMap(path, mode) ?? Game.File(path, mode, tileset);
 
+    /// <summary>
+    /// The same, but of a DDS only its header and those of its images that are no longer than <paramref name="side"/> either way.
+    /// </summary>
+    public byte[]? Short(string path, GraphicsMode mode, string? tileset, int side)
+    {
+        if (FromMap(path, mode) is { } own)
+        {
+            return ShortDds.Of(own, side);
+        }
+
+        return _opened is { } game && Stored(game.Files, path, mode, tileset) is { } found ? game.Packed.ReadShort(found, side) : null;
+    }
+
     /// <inheritdoc/>
     public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
         FromMap(path, mode) != null || Game.Has(path, mode, tileset);
 
     // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
-    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path, mode) ?? _files?.Read(path, mode.Key());
+    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path, mode) ?? _opened?.Files.Read(path, mode.Key());
 
     /// <inheritdoc/>
     public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => FromMap(path, mode) != null);
@@ -99,7 +116,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     {
         lock (_install)
         {
-            if (_files is not { } files)
+            if (_opened?.Files is not { } files)
             {
                 return [];
             }
@@ -117,7 +134,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// A file of the game's own, whatever the map has at that path; null when there is no install or it has none. It is
     /// Classic's, which has the files that are no graphics.
     /// </summary>
-    public byte[]? OfGame(string path) => _files?.Read(path, GraphicsMode.Sd.Key());
+    public byte[]? OfGame(string path) => _opened?.Files.Read(path, GraphicsMode.Sd.Key());
 
     /// <summary>
     /// The game's files that a field can name, as object data writes their paths: icons are the command and passive buttons
@@ -151,7 +168,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     {
         lock (_install)
         {
-            return _files is { } files ? (_tables ??= GameTables.OpenInstall(files)).Table(path) : null;
+            return _opened?.Files is { } files ? (_tables ??= GameTables.OpenInstall(files)).Table(path) : null;
         }
     }
 
@@ -167,7 +184,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
         var image = FileOfAny(path, mode) is { } bytes ? Textures.Decode(bytes) : null;
         var png = image == null ? null : Textures.Png(image);
-        if (_files != null || png != null)
+        if (_opened != null || png != null)
         {
             // A miss before the install is open is asked again later.
             if (icons.Count >= IconsKept)
@@ -185,10 +202,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
     public void Dispose()
     {
         _tables?.Dispose();
-        _files?.Dispose();
-        foreach (var files in _retired)
+        foreach (var opened in _opened is { } last ? _retired.Append(last) : _retired)
         {
-            files.Dispose();
+            opened.Packed.Dispose();
+            opened.Files.Dispose();
         }
     }
 
@@ -260,13 +277,16 @@ public sealed class GameAssets : IDisposable, IGameFiles
         }
     }
 
+    // An install that is open: its files, and what unpacks them.
+    private sealed record Opened(GameFiles Files, PackedFiles Packed);
+
     private sealed class GameAlone(GameAssets assets) : IGameFiles
     {
         public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
-            assets._files is { } files && Stored(files, path, mode, tileset) is { } found ? files.Storage.Read(found) : null;
+            assets._opened is { } game && Stored(game.Files, path, mode, tileset) is { } found ? game.Packed.Read(found) : null;
 
         public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
-            assets._files is { } files && Stored(files, path, mode, tileset) != null;
+            assets._opened is { } game && Stored(game.Files, path, mode, tileset) != null;
 
         public bool IsMaps(string path) => false;
 

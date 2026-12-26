@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
@@ -134,6 +135,25 @@ public sealed class TriggerDocument
                 .Where(trigger => TriggerScript.IsWritten(trigger) && !before[trigger.Id].Contains(trigger)
                     && Functions.Empty(trigger.Functions) > before[trigger.Id].Sum(each => Functions.Empty(each.Functions)))
                 .Select(trigger => trigger.Name),
+        ];
+    }
+
+    /// <summary>The triggers and scripts that name things on the map, in the tree's order, also where they are switched off.</summary>
+    /// <param name="names">The names in the script.</param>
+    public IReadOnlyList<TriggerUser> Users(IReadOnlySet<string> names)
+    {
+        var inText = new Regex($@"(?<!\w)(?:{string.Join('|', names.Select(Regex.Escape))})(?!\w)", RegexOptions.CultureInvariant);
+        return
+        [
+            .. State.Live.OfType<TriggerDefinition>()
+                .Where(trigger => trigger.Functions.SelectMany(Functions.AllParameters)
+                    .Any(parameter => parameter.Type == TriggerFunctionParameterType.Variable && names.Contains(parameter.Value)))
+                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: false)),
+            .. State.WithCode.Where(trigger => names.Count > 0 && inText.IsMatch(State.CodeOf(trigger.Id)))
+                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: true)),
+            .. State.Root is { } root && names.Count > 0 && inText.IsMatch(ScriptText.Shown(State.HeaderCode))
+                ? [new TriggerUser(root.Id, root.Name, InText: true)]
+                : Array.Empty<TriggerUser>(),
         ];
     }
 
