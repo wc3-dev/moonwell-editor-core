@@ -180,6 +180,8 @@ export type Bridge = {
       copyFunction: { args: FunctionArgs; answer: null };
       delete: { args: ItemArgs; answer: null };
       deleteFunction: { args: FunctionArgs; answer: null };
+      emptiedByDelete: { args: ItemArgs; answer: string[] };
+      emptiedBySetVariable: { args: SetVariableArgs; answer: string[] };
       enableFunction: { args: EnableFunctionArgs; answer: null };
       move: { args: MoveItemArgs; answer: null };
       moveFunction: { args: MoveFunctionArgs; answer: string };
@@ -1379,6 +1381,8 @@ export type ParameterChoices = {
   functions: Choice[];
   /** Whether it takes a value that is typed in. */
   value: boolean;
+  /** Whether that value can have several lines. */
+  lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
   /** What a click on the map can give it; null for nothing. */
@@ -2578,6 +2582,8 @@ export type VariableType = {
   presets: Choice[];
   /** Whether it can start with a value that is typed in. */
   value: boolean;
+  /** Whether that value can have several lines. */
+  lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
 };

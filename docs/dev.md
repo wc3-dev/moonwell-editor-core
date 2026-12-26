@@ -323,7 +323,11 @@ War3Net would not write back to the same bytes are shown and never edited, and s
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
-  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it.
+  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
+  have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.
+- **What an edit would empty is told before it is made** (`TriggerDocument.Emptied`). A variable or trigger that goes, or a variable
+  of another type, leaves the parameters that named it without a value, and one such holds all the triggers back from the script. So
+  the page asks for the triggers it would be in, and then asks the user.
 - A thing on the map is named by what the script calls it (`gg_rct_Spawn_Point`). `IMapNames` tells the names the user gave.
 - **A parameter goes on naming what is renamed**, a thing on the map too, also in what is switched off. The user's own code stays
   as it is, but for a trigger's own name in its text. Triggers that cannot be edited stay too, and the save says what the script
