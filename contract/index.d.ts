@@ -147,6 +147,7 @@ export type Bridge = {
       setMinimap: { args: SetMinimapArgs; answer: null };
       setProperties: { args: SetPropertiesArgs; answer: null };
       setRegion: { args: SetRegionArgs; answer: number };
+      setRegions: { args: SetRegionsArgs; answer: null };
       setTables: { args: MapTables; answer: null };
       setTileset: { args: TilesetPlan; answer: null };
       settle: { args: SettleArgs; answer: null };
@@ -1992,6 +1993,22 @@ export type SetRegionArgs = {
   /** The id of its weather; empty for none. */
   weather?: string | null;
   /** The name of the sound heard in it; empty for none. */
+  sound?: string | null;
+};
+
+/** What to change of several regions at once; what is null stays as each of them has it. */
+export type SetRegionsArgs = {
+  /** The regions' numbers. */
+  numbers: number[];
+  /** How far to move them to the right, which goes to the grid regions lie on (`ToolRules.RegionGrid`). */
+  x?: number;
+  /** How far to move them up, on that grid too. */
+  y?: number;
+  /** Their colour in the editor, 0xRRGGBB. */
+  color?: number | null;
+  /** The id of their weather; empty for none. */
+  weather?: string | null;
+  /** The name of the sound heard in them; empty for none. */
   sound?: string | null;
 };
 
