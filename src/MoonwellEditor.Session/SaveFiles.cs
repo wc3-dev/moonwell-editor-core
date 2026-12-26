@@ -11,8 +11,11 @@ public sealed class SaveFiles
 
     internal SaveFiles(MapFiles files) => _files = files;
 
-    /// <summary>The files that differ from the map's, in the order they are written.</summary>
-    internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name])];
+    /// <summary>
+    /// The files that differ from the map's, in the order they are written. Those that go come last: what a folder's save that
+    /// fails part way has not written yet can be made from them.
+    /// </summary>
+    internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name]).OrderBy(change => change.Bytes == null)];
 
     /// <summary>What the parts want the user to know.</summary>
     internal IReadOnlyList<string> Notes => _notes;
@@ -28,23 +31,19 @@ public sealed class SaveFiles
     /// <summary>Whether a part put a file other than the map's.</summary>
     public bool Changed(string name) => _changes.ContainsKey(name);
 
-    /// <summary>Puts a file into the save; one equal to the map's is not written. The map's own is never deleted.</summary>
-    public void Put(string name, byte[] bytes)
+    /// <summary>Puts a file into the save; one equal to the map's is not written.</summary>
+    public void Put(string name, byte[] bytes) => Change(name, bytes);
+
+    /// <summary>Has the save take a file from the map: an imported one only, which the user took out or moved.</summary>
+    public void Remove(string name) => Change(name, null);
+
+    /// <summary>Reads files that the save is about to ask for, all at once: an archive is opened for each otherwise.</summary>
+    public void ReadAhead(IEnumerable<string> names)
     {
-        var before = BeforeOf(name);
-        if (MapFiles.Same(before.Bytes, bytes))
+        foreach (var (name, file) in _files.NowAll([.. names.Where(name => !_before.ContainsKey(name)).Distinct(StringComparer.OrdinalIgnoreCase)]))
         {
-            _changes.Remove(name);
-            _order.Remove(name);
-            return;
+            _before[name] = file;
         }
-
-        if (!_changes.ContainsKey(name))
-        {
-            _order.Add(name);
-        }
-
-        _changes[name] = new FileChange(name, before, bytes);
     }
 
     /// <summary>
@@ -62,6 +61,24 @@ public sealed class SaveFiles
 
     /// <summary>Tells the user something about a save that works.</summary>
     public void Note(string text) => _notes.Add(text);
+
+    private void Change(string name, byte[]? bytes)
+    {
+        var before = BeforeOf(name);
+        if (MapFiles.Same(before.Bytes, bytes))
+        {
+            _changes.Remove(name);
+            _order.Remove(name);
+            return;
+        }
+
+        if (!_changes.ContainsKey(name))
+        {
+            _order.Add(name);
+        }
+
+        _changes[name] = new FileChange(name, before, bytes);
+    }
 
     private FileRead BeforeOf(string name)
     {

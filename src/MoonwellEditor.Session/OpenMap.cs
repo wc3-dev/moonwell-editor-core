@@ -126,6 +126,17 @@ public sealed class OpenMap
         }
     }
 
+    /// <summary>Has each part follow, in the same edit, what the edit did to files of the map that its data may name.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="files">What became of the files.</param>
+    public void FilesChanged(Edit edit, FileChanges files)
+    {
+        foreach (var part in Parts)
+        {
+            part.FollowFiles(edit, files);
+        }
+    }
+
     /// <summary>Undoes the last edit; false when there is none.</summary>
     public bool Undo() => Walked(_history.Undo());
 
@@ -133,8 +144,8 @@ public sealed class OpenMap
     public bool Redo() => Walked(_history.Redo());
 
     /// <summary>
-    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup. A file the map has is
-    /// never deleted. Afterwards nothing is unsaved, and undo still works.
+    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup, and takes away only the
+    /// imported ones that the user took out. Afterwards nothing is unsaved, and undo still works.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
@@ -165,7 +176,7 @@ public sealed class OpenMap
             part.Saved();
         }
 
-        Tell([]);
+        Tell(Parts.Where(part => part.ChangedBySave));
 
         return report with { Note = NoteOf(save.Notes.Prepend(report.Note)) };
     }
@@ -188,7 +199,7 @@ public sealed class OpenMap
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>
-    public IReadOnlyList<(string Name, byte[] Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
+    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
@@ -264,9 +275,9 @@ public sealed class OpenMap
 }
 
 /// <summary>What a copy of the map has in place of what is on disk.</summary>
-/// <param name="Files">The files that are other ones in it.</param>
+/// <param name="Files">The files that are other ones in it; those without bytes are not in it.</param>
 /// <param name="Note">What the user should know, as <see cref="SaveReport.Note"/> has it.</param>
-public sealed record CopyFiles(IReadOnlyList<(string Name, byte[] Bytes)> Files, string Note);
+public sealed record CopyFiles(IReadOnlyList<(string Name, byte[]? Bytes)> Files, string Note);
 
 /// <summary>Where the open map stands.</summary>
 /// <param name="Dirty">True when there are edits that are not saved.</param>

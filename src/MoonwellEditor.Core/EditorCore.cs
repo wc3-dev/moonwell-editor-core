@@ -1,6 +1,7 @@
 using Moonwell.GameData;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Imports;
 using MoonwellEditor.Light;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
@@ -35,13 +36,13 @@ public sealed class EditorCore : IDisposable
         _host = host;
         _settings = new SettingsFolder(host.SettingsFolder);
         _settings.GameFolderChanged += ChangeGame;
-        _assets = new GameAssets(() => _map!.Current?.Store);
+        _assets = new GameAssets(() => _map!.Current?.Part<ImportsPart>());
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
         _functions = new GameFunctions(_game.Need, _assets.OfGame);
         _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
-        _map.Changed += state => _dirty = state.Dirty;
+        _map.Changed += Follow;
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
@@ -54,6 +55,7 @@ public sealed class EditorCore : IDisposable
             new ObjectsSubject(_map),
             new TerrainSubject(_map),
             new LightSubject(_map, _assets, host.Dialogs),
+            new ImportsSubject(_map, _assets.Game, host.Dialogs),
             new TriggersSubject(_map, _functions),
             _terminal,
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
@@ -129,6 +131,17 @@ public sealed class EditorCore : IDisposable
     private string? FirstMap() =>
         _host.Map ?? (_settings.ReopenLastMap ? _settings.RecentMaps.Take(1).FirstOrDefault(Path.Exists) : null);
 
+    private void Follow(MapState state)
+    {
+        _dirty = state.Dirty;
+
+        // What was made of a file before can be wrong now.
+        if (_map.Current?.Part<ImportsPart>().TakeTouched() is { Count: > 0 } touched)
+        {
+            _assets.MapFilesChanged(touched);
+        }
+    }
+
     private void Remember()
     {
         try
@@ -160,8 +173,8 @@ public sealed class EditorCore : IDisposable
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files) =>
     [
-        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files), new LightPart(map, files),
-        new TriggersPart(map, _game.Need(), _functions),
+        new ObjectsPart(map, _game.Need()), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new LightPart(map, files),
+        new SoundFilesPart(map), new TriggersPart(map, _game.Need(), _functions),
     ];
 }
 

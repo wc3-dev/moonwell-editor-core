@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
@@ -7,6 +8,7 @@ using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Audio;
 using War3Net.Build.Extensions;
 using War3Net.Build.Import;
 using War3Net.Build.Info;
@@ -120,6 +122,74 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         {
             edit.Touch(this);
         }
+    }
+
+    /// <summary>
+    /// What of the triggers names a file: values, and the texts the user wrote, which do not follow it. Of a map whose triggers are
+    /// not to be had, as a protected one or a Moonwell project's, what its script names.
+    /// </summary>
+    /// <inheritdoc/>
+    public IEnumerable<FileUse> FileUses()
+    {
+        var document = _document;
+        if (document == null)
+        {
+            try
+            {
+                // Not kept: a save would then hold the triggers' files, though nobody looked at them.
+                document = TriggerDocument.Read(map.Store.Read, functions.Need());
+            }
+            catch (RefusedException)
+            {
+                // The game has not been read.
+            }
+        }
+
+        return document is not { Problem: null } || !document.AllTexts().Any(text => text.Id != null)
+            ? from name in ScriptFile.Names
+              where map.Store.IsArchive || !name.Contains('\\')
+              let script = map.Store.Read(name)
+              where script != null
+              from file in FileNamesIn.Text(string.Join('\n', Encoding.Latin1.GetString(script).Split('\n').Where(IsNotOfOthers)))
+              select new FileUse(FileUser.File, file, name) { Follows = false }
+            : from text in document.AllTexts()
+              from file in FileNamesIn.Text(text.Text)
+              select new FileUse(
+                  text.Of switch { TriggerTextOf.Variable => FileUser.Variable, TriggerTextOf.Header => FileUser.Script, _ => FileUser.Trigger },
+                  file,
+                  text.Name,
+                  text.Of == TriggerTextOf.Code ? Texts.Get("trigger.inCode") : "",
+                  Id: text.Id?.ToString(CultureInfo.InvariantCulture))
+              {
+                  Follows = file == text.Text,
+              };
+
+        // The map's sounds and lights say themselves what they name, and a save writes these lines for them.
+        static bool IsNotOfOthers(string line) =>
+            !line.Contains("SetDayNightModels(", StringComparison.Ordinal) && !line.Contains("gg_snd_", StringComparison.Ordinal);
+    }
+
+    /// <inheritdoc/>
+    public void FollowFiles(Edit edit, FileChanges files)
+    {
+        if (!files.Moved || DocumentIf(IsMoved) is not { Problem: null } document)
+        {
+            return;
+        }
+
+        var before = document.State;
+        Make(edit, document, edits =>
+        {
+            edits.FollowFiles(path => files.Renamed(path));
+            return true;
+        });
+        if (!document.State.SameTriggers(before))
+        {
+            edit.Touch(this);
+        }
+
+        bool IsMoved() => map.Store.Read(War3Net.Build.Script.MapTriggers.FileName) is { } bytes
+            && FileNamesIn.Bytes(bytes).Any(name => files.Renamed(name) != null);
     }
 
     /// <inheritdoc/>
@@ -237,9 +307,10 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         var code = triggers?.Code(info, out problem, had?.Known);
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
         var objects = new ScriptObjects(map.Part<ObjectsPart>());
+        var (sounded, silent) = SoundPaths.Follow(text, before(MapSounds.FileName), save.Read(MapSounds.FileName));
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, before) : objects;
         var change = PlacedScript.Write(
-            text,
+            sounded,
             objectsBefore.With(before),
             objects.With(save.Read),
             changed,
@@ -249,6 +320,11 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         foreach (var note in change.Notes)
         {
             save.Note(note);
+        }
+
+        if (silent.Count > 0)
+        {
+            save.Note(Texts.Get("script.soundsKept", ("names", string.Join(", ", silent))));
         }
 
         if (problem != null)
@@ -262,7 +338,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         }
 
         // One that stays as it was is put too: a save that failed may have written another over it.
-        var script = change.Text is { } written ? ScriptFile.BytesOf(written) : before(name)!;
+        var script = change.Text is { } written ? ScriptFile.BytesOf(written)
+            : sounded != text ? ScriptFile.BytesOf(sounded)
+            : before(name)!;
         var files = PlacedScript.SourceFiles.Append(name).ToDictionary(file => file, before);
         var stay = triggers == null || problem != null || change.TriggersBehind;
         _left = new Behind(

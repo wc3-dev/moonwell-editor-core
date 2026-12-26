@@ -22,6 +22,9 @@ public interface IDialogs
     /// <param name="extensions">The kinds' extensions, such as <c>.mdl</c>.</param>
     string? AskFile(string text, IReadOnlyList<string> extensions);
 
+    /// <summary>Asks for one or more files of any kind, with a text that says which.</summary>
+    IReadOnlyList<string>? AskFiles(string text);
+
     /// <summary>Asks where a file goes, with a text that says so, and before one that is there already is replaced.</summary>
     /// <param name="text">The text.</param>
     /// <param name="name">The name it offers, without an extension.</param>

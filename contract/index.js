@@ -89,3 +89,9 @@ export const lightRules = Object.freeze({
   hoursInDay: 24,
   mostIntensity: 9.999999,
 });
+
+export const importRules = Object.freeze({
+  folder: "war3mapImported\\",
+  roots: ["war3mapImported","_HD.w3mod","_DE.w3mod","_Teen.w3mod","_Locales"],
+  locales: ["enUS","deDE","esES","frFR","itIT","koKR","plPL","ruRU","zhCN","zhTW","esMX","ptBR"],
+});

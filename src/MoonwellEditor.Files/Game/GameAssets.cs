@@ -13,7 +13,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // The icons decoded lately; the tree asks for the same few hundred again and again.
     private const int IconsKept = 4000;
 
-    private readonly Func<IMapStore?> _map;
+    private readonly Func<IMapImports?> _map;
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // An install put aside for another stays open until the end: a request may still be reading it.
@@ -30,8 +30,8 @@ public sealed class GameAssets : IDisposable, IGameFiles
     private volatile ConcurrentDictionary<string, byte[]?> _icons = NoIcons();
 
     /// <summary>The assets, of no install yet.</summary>
-    /// <param name="map">Gives the open map; it may be called on any thread.</param>
-    public GameAssets(Func<IMapStore?> map)
+    /// <param name="map">Gives the open map's files; it may be called on any thread.</param>
+    public GameAssets(Func<IMapImports?> map)
     {
         _map = map;
         Game = new GameAlone(this);
@@ -67,22 +67,32 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// <summary>Says that there is no install to wait for: only the map's own files are found, unless one comes later.</summary>
     public void UseNone() => _first.TrySetResult();
 
-    /// <summary>Forgets the icons read, for a map opened or read again: its imports may differ.</summary>
+    /// <summary>Raised with the paths that object data name them by when files of the open map are others now.</summary>
+    public event Action<IReadOnlyList<string>>? FilesChanged;
+
+    /// <summary>Forgets the icons read, for a map that was opened or read again.</summary>
     public void MapChanged() => _icons = NoIcons();
+
+    /// <summary>Says that files of the open map came, went or have something else in them.</summary>
+    public void MapFilesChanged(IReadOnlyList<string> paths)
+    {
+        MapChanged();
+        FilesChanged?.Invoke(paths);
+    }
 
     /// <inheritdoc/>
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
-        FromMap(path) ?? Game.File(path, mode, tileset);
+        FromMap(path, mode) ?? Game.File(path, mode, tileset);
 
     /// <inheritdoc/>
     public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
-        FromMap(path) != null || Game.Has(path, mode, tileset);
+        FromMap(path, mode) != null || Game.Has(path, mode, tileset);
 
     // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
-    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path) ?? _files?.Read(path, mode.Key());
+    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path, mode) ?? _files?.Read(path, mode.Key());
 
     /// <inheritdoc/>
-    public bool IsMaps(string path) => FromMap(path) != null;
+    public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => FromMap(path, mode) != null);
 
     /// <inheritdoc/>
     public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode)
@@ -220,17 +230,27 @@ public sealed class GameAssets : IDisposable, IGameFiles
         _ => [path],
     };
 
-    // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
-    private byte[]? FromMap(string path)
+    // Where the map keeps the files it has for one graphics mode alone. Those go before the ones for all.
+    private static string? FolderOf(GraphicsMode mode) => mode switch
     {
-        if (_map() is not { } store)
+        GraphicsMode.Hd => @"_HD.w3mod\",
+        GraphicsMode.De => @"_DE.w3mod\",
+        _ => null,
+    };
+
+    // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
+    private byte[]? FromMap(string path, GraphicsMode mode)
+    {
+        if (_map() is not { } map)
         {
             return null;
         }
 
         try
         {
-            return NamesOf(path).Select(store.ReadImport).FirstOrDefault(bytes => bytes != null);
+            var names = NamesOf(path);
+            return (FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names)
+                .Select(map.ReadImport).FirstOrDefault(bytes => bytes != null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or MapArchiveException)

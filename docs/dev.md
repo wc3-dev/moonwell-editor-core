@@ -11,6 +11,7 @@ file is the list of what a module may use.
 | Settings | The `.moonwell` folder: settings, hotkeys, themes, what the editor remembers | Nothing |
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
 | Session | The open map: undo, what changed, saving, backups | Files |
+| Imports | The files the open map has besides its own: bringing them in, moving and removing them | Session, Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
@@ -30,7 +31,7 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
-terrain (`terrain`), its lights (`light`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`),
+terrain (`terrain`), its lights (`light`), its imported files (`imports`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`),
 the user's settings (`settings`), the window (`window`), the terminal's shells (`terminal`), and the map played in the game
 (`play`). Each is one class that derives from `Subject` in its own module, and lists
 
@@ -115,6 +116,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Follow` hears of the things that an edit of another part gave other names in the script (`OpenMap.Renamed`), and adds its
   steps to that edit. So the triggers go on using a renamed region, and one undo takes back both.
+- `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
+  out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
@@ -124,10 +127,12 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file has other bytes on disk. A new date alone, as a copy or a sync gives a file, is no change.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings, then terrain, then the lights, and the script last, as it is made from the files before it. It is still
-   written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
-3. Leave out each file that equals the one on disk. No file is ever deleted.
-4. Back up: the replaced files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
+   matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of imports,
+   and the script last, as it is made from the files before it. It is still written first (`SaveFiles.PutAhead`), so that a folder's
+   save that fails part way makes it again the next time.
+3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved is deleted
+   (`SaveFiles.Remove`), after everything else is written.
+4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
    place.
@@ -266,6 +271,49 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
   and before 18, as measured in the game (3.0.1).
 
 The tests have files that World Editor made of the same map (`tests/fixtures/we-lights`).
+
+## The map's imported files
+
+A map's files besides its own are those that World Editor lists in `war3map.imp` and shows in its Asset Manager. `ImportsPart` has
+them, by their paths. Files that lie in the map without being listed are among them, as World Editor takes them too when it opens a
+folder; its save drops them from an archive, so an edit lists them.
+
+- **Undo holds every file, and the memory none.** What is not in the map on disk is in the `Spool`, one file in the computer's folder
+  for temporary ones, which Windows deletes when nothing uses it any more. That is a file that is not saved yet, and one that a save
+  is about to take from the map while an undo can bring it back.
+- **`Content` is what tells two files apart.** One that was moved has the very same, so a save knows what to write and what to delete
+  without comparing bytes.
+- **A step has only the paths it changed,** never all of them: a save can bring files that no step knows, such as a new light's.
+- **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
+  takes back both. It does not touch the list itself.
+- **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
+  shows as soon as it is imported.
+- **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
+  takes `war3map.w3i` without a word.
+- A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
+  a path apart and puts it together again.
+- A browser does not say where a file that is dropped on the page is. So the page sends what is in it, piece by piece
+  (`imports.upload`), and then imports it by the number it got.
+
+A path in a map from elsewhere can lead out of the folder that files are exported to. `ImportPath.IsSafe` sees to that.
+
+### What uses a file
+
+Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has them by path, asked again only of a part that changed.
+`imports.uses` gives them for the page, and `imports.move` those that still have the old path (`behind`).
+
+- **A path has one key for all the ways to write it** (`FilePaths.Key`): in either letter case, with either slash, `.mdl` for `.mdx`,
+  and one picture's extension for another's. The icon for a button that is off counts as a use of the one it is made from.
+- **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
+  triggers. All of it is one step to undo.
+- **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
+  `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
+- **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
+  any more (`ImportsPart.Move`).
+- **`FileUses` never holds a file** (`OpenMap.Read` does): only looking at what is used must not have a save refused.
+- **`SoundFilesPart` has the map's sounds** (`war3map.w3s`) for their paths alone. `SoundPaths` puts the same ones in the lines that
+  World Editor made for them in the script.
+- **The page is told which files changed** (`assets.changed`), before `map.changed`: icons and models that it has are wrong then.
 
 ## A new map
 

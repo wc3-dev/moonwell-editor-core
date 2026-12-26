@@ -30,7 +30,7 @@ public static class MapCopy
     /// <exception cref="IOException">It cannot be written, or the folder there is not empty.</exception>
     /// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read or written.</exception>
-    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[] Bytes)>> change)
+    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
     {
         var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(place.Path));
         if (Directory.Exists(path) && (!place.Folder || Directory.EnumerateFileSystemEntries(path).Any()))
@@ -43,7 +43,7 @@ public static class MapCopy
         {
             File.WriteAllBytes(making, archive);
             var map = MapArchive.Open(making);
-            map.Write([.. change(map).Select(file => (file.Name, (byte[]?)file.Bytes))]);
+            map.Write(change(map));
             if (place.Folder)
             {
                 Unpack(map, path);
@@ -64,12 +64,12 @@ public static class MapCopy
     /// replaced. The game ends as it opens a map with no picture for the minimap: such a copy gets a black one.
     /// </summary>
     /// <param name="map">The map to copy, which is only read.</param>
-    /// <param name="changed">The files that are other ones in the copy.</param>
+    /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="path">Where the copy goes.</param>
     /// <exception cref="IOException">The map cannot be read, or the copy not written.</exception>
     /// <exception cref="UnauthorizedAccessException">They may not be.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
-    public static void Archive(IMapStore map, IReadOnlyList<(string Name, byte[] Bytes)> changed, string path)
+    public static void Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
         if (!Pictures.Any(name => IsIn(changed, name) || map.Read(name) != null))
         {
@@ -102,11 +102,11 @@ public static class MapCopy
         }
     }
 
-    private static bool IsIn(IReadOnlyList<(string Name, byte[] Bytes)> files, string name) =>
+    private static bool IsIn(IReadOnlyList<(string Name, byte[]? Bytes)> files, string name) =>
         files.Any(file => file.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     // Imports are in folders of the map's folder. What starts with a dot is no file of the map's.
-    private static void Pack(string folder, IReadOnlyList<(string Name, byte[] Bytes)> changed, string path)
+    private static void Pack(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
         var files = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
@@ -120,7 +120,11 @@ public static class MapCopy
 
         foreach (var (name, bytes) in changed)
         {
-            files[name] = bytes;
+            files.Remove(name);
+            if (bytes != null)
+            {
+                files[name] = bytes;
+            }
         }
 
         var builder = new MpqArchiveBuilder();

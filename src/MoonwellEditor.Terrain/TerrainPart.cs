@@ -9,6 +9,7 @@ using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.Terrain;
 
@@ -84,6 +85,52 @@ public sealed class TerrainPart : IMapPart
 
     /// <inheritdoc/>
     public byte[]? Now(string name) => _held ? _outputs.Value.Edited(name) : null;
+
+    /// <summary>What the map's info names: the pictures or models on the loading screen and on the one before a campaign's map.</summary>
+    /// <inheritdoc/>
+    public IEnumerable<FileUse> FileUses()
+    {
+        var info = InfoNow();
+        return
+            from screen in new[]
+            {
+                (Path: info?.LoadingScreenPath, Name: Texts.Get("terrain.loadingScreen")),
+                (Path: info?.PrologueScreenPath, Name: Texts.Get("terrain.prologueScreen")),
+            }
+            where !string.IsNullOrEmpty(screen.Path)
+            select new FileUse(FileUser.Screen, screen.Path, screen.Name);
+    }
+
+    /// <inheritdoc/>
+    public void FollowFiles(Edit edit, FileChanges files)
+    {
+        // The info is all this needs: with it the whole terrain is read, so not before it has to be.
+        if (!files.Moved || InfoNow() is not { } now || (Moved(now.LoadingScreenPath) ?? Moved(now.PrologueScreenPath)) == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Hold();
+            if (TerrainEdit.Make(State, terrain => terrain.SetInfo(info =>
+            {
+                info.LoadingScreenPath = Moved(info.LoadingScreenPath) ?? info.LoadingScreenPath;
+                info.PrologueScreenPath = Moved(info.PrologueScreenPath) ?? info.PrologueScreenPath;
+            })) is { } step)
+            {
+                Note(step);
+                edit.Did(() => Put(step, true), () => Put(step, false));
+                edit.Touch(this);
+            }
+        }
+        catch (RefusedException)
+        {
+            // It stays, and what the user is told names it.
+        }
+
+        string? Moved(string? path) => path == null ? null : files.Renamed(path);
+    }
 
     /// <summary>Makes an edit (see <see cref="TerrainEdit"/>).</summary>
     /// <param name="make">Makes it.</param>
@@ -206,6 +253,30 @@ public sealed class TerrainPart : IMapPart
 
     // The mode the map is shown in to a player who chose one.
     private GraphicsMode Shown(GraphicsMode chosen) => MapModes.Shown(State.Info, chosen);
+
+    // The map's info as it is now, without the rest of the terrain. Null when there is none that can be read.
+    private MapInfo? InfoNow()
+    {
+        try
+        {
+            if (_state.IsValueCreated)
+            {
+                return State.Info;
+            }
+
+            if (_map.Store.Read(MapInfo.FileName) is { } bytes)
+            {
+                using var reader = new BinaryReader(new MemoryStream(bytes));
+                return reader.ReadMapInfo();
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw. The scene says so.
+        }
+
+        return null;
+    }
 
     // From now on a save is refused once a file is another one on disk; and it may be one already.
     private void Hold()

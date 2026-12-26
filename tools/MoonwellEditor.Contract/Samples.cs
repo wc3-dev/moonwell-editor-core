@@ -148,6 +148,7 @@ public static class Samples
     // What the page a map opens on asks.
     private static async Task LookAtTheMap(Page page)
     {
+        await page.Ask("imports.list");
         await page.Ask("terrain.scene", new { mode = "de" });
         await page.Load("/terrain/ground", "?number=1");
         await page.Ask("terrain.things", new { mode = "de" });

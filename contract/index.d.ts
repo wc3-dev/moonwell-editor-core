@@ -61,7 +61,9 @@ export type Bridge = {
       list: { args: ListArgs; answer: string[] };
     };
     tells: Record<never, never>;
-    events: Record<never, never>;
+    events: {
+      changed: ChangedFiles;
+    };
     files: {
       file: FileArgs;
       icon: IconArgs;
@@ -187,6 +189,23 @@ export type Bridge = {
     events: Record<never, never>;
     files: Record<never, never>;
     errors: LightError | MapError | DialogError;
+  };
+  /** The files that the open map has besides its own, which World Editor shows in its Asset Manager: bringing them in, moving, replacing and removing them, and writing them out. */
+  imports: {
+    commands: {
+      add: { args: AddImportsArgs; answer: AddedImports };
+      choose: { args: ChooseImportsArgs; answer: ChosenFile[] | null };
+      export: { args: ExportImportsArgs; answer: ExportedImports | null };
+      list: { args: Record<string, never>; answer: ImportsView };
+      move: { args: MoveImportsArgs; answer: MovedImports };
+      remove: { args: ImportPathsArgs; answer: null };
+      upload: { args: UploadArgs; answer: number };
+      uses: { args: ImportPathsArgs; answer: ImportUses[] };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: ImportsError | MapError | DialogError;
   };
   /** The open map's triggers. */
   triggers: {
@@ -425,6 +444,16 @@ export declare const lightRules: {
   readonly mostIntensity: number;
 };
 
+/** What the page needs to know of imported files. */
+export declare const importRules: {
+  /** The folder World Editor puts an imported file in, unless the user says otherwise. */
+  readonly folder: string;
+  /** The folders that have a place of their own in a map. One that is imported goes there and not into another folder: its files come from a map, or are laid out for one. */
+  readonly roots: readonly string[];
+  /** The languages that a file can be for. */
+  readonly locales: readonly string[];
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -447,6 +476,14 @@ export type AddFunctionArgs = {
   kind: FunctionKind;
   /** Its name. */
   name: string;
+};
+
+/** What `imports.add` takes. All of it is one edit. */
+export type AddImportsArgs = {
+  /** The files. */
+  files: NewImport[];
+  /** Whether they take the place of imported files with the same paths; one that may not is left out. */
+  replace?: boolean;
 };
 
 /** A new category, trigger, script or comment, which gets the first free name of its kind. */
@@ -475,6 +512,14 @@ export type AddVariableArgs = {
   parent: number;
   /** What it is. */
   variable: VariableInput;
+};
+
+/** What came of `imports.add`. */
+export type AddedImports = {
+  /** The paths of the files that the map has now. */
+  added: string[];
+  /** The files that were left out. */
+  left: LeftImport[];
 };
 
 /** Some of the map's corners, or all. */
@@ -664,6 +709,12 @@ export type ChangeFunctionArgs = {
   name: string;
 };
 
+/** Files of the open map that came, went or have something else in them, as after an import: what the page made of them is not right any more. It is told before `map.changed`. */
+export type ChangedFiles = {
+  /** Their paths as object data write them. */
+  paths: string[];
+};
+
 /** What the page has drawn. */
 export type ChangesArgs = {
   /** The number of the last change it has, from `terrain.scene` or `terrain.changes`. */
@@ -702,6 +753,24 @@ export type ChoiceList = {
   store: FieldStore;
   /** The values, in World Editor's order. */
   entries: ChoiceEntry[];
+};
+
+/** What `imports.choose` takes: what to look for on the computer. Nothing is imported yet. */
+export type ChooseImportsArgs = {
+  /** Whether to ask for a folder with all that is in it, else for files. */
+  folder: boolean;
+  /** The folder of the map the files go to (`war3mapImported`); empty for none. */
+  into: string;
+  /** The files and folders; null to ask the user, where there is a window. */
+  paths?: string[] | null;
+};
+
+/** A file on the computer that can be imported. */
+export type ChosenFile = {
+  /** Its full path. */
+  source: string;
+  /** The path it gets in the map. */
+  path: string;
 };
 
 /** A type of cliff. */
@@ -837,6 +906,16 @@ export type EnableFunctionArgs = {
   enabled: boolean;
 };
 
+/** What `imports.export` takes. One file goes to a file, and several to a folder, where they keep their paths in the map. */
+export type ExportImportsArgs = {
+  /** The files' paths in the map. */
+  paths: string[];
+  /** The file that one is written to, over one that is there. Null to ask the user, where there is a window. */
+  file?: string | null;
+  /** The folder that several go to, or one that keeps its path. A file that is there already stays. */
+  folder?: string | null;
+};
+
 /** What `light.export` takes. */
 export type ExportLightArgs = {
   /** Which light, the tileset's when the map has none of its own. */
@@ -845,6 +924,14 @@ export type ExportLightArgs = {
   mode: GraphicsMode;
   /** Where to, `.mdl` or `.mdx`; null to ask the user, where there is a window. */
   path?: string | null;
+};
+
+/** What came of `imports.export`. */
+export type ExportedImports = {
+  /** The file or the folder written to. */
+  path: string;
+  /** The files that were not written. */
+  left: LeftImport[];
 };
 
 /** How an object file stores a field's value. */
@@ -906,6 +993,27 @@ export type FileArgs = {
   /** The letter of the tileset it is shown on, which has some files of its own; none for the plain file. */
   tileset?: string | null;
 };
+
+/** One place in the open map that names a file. */
+export type FileUse = {
+  /** What names it. */
+  user: FileUser;
+  /** The path as it is there. */
+  file: string;
+  /** What names it, for the user: an object's or a trigger's name, or another file's path. */
+  name: string;
+  /** Where in that, for the user; empty when there is no more to say. */
+  field: string;
+  /** An object's kind. */
+  kind: Kind | null;
+  /** An object's id, or the number of a trigger or a variable. */
+  id: string | null;
+  /** Whether what names the file follows it to another path (IMapPart.FollowFiles). A text that the user wrote, and a file that no part edits, stay as they are. */
+  follows: boolean;
+};
+
+/** What names a file by its path. */
+export type FileUser = "object" | "trigger" | "variable" | "script" | "sound" | "light" | "screen" | "file";
 
 /** What `settings.forgetMap` takes. */
 export type ForgetMapArgs = {
@@ -1112,12 +1220,63 @@ export type IconArgs = {
   mode?: GraphicsMode;
 };
 
+/** What an imported file is, by its extension. */
+export type ImportKind = "model" | "picture" | "sound" | "aiScript" | "aiData" | "text" | "preload" | "other";
+
 /** What `light.import` takes. */
 export type ImportLightArgs = {
   /** Which light becomes what the file has. */
   kind: LightKind;
   /** The file; null to ask the user, where there is a window. */
   path?: string | null;
+};
+
+/** The graphics modes the game shows an imported file in. */
+export type ImportMode = "any" | "hd" | "de";
+
+/** Imported files, by their paths in the map. */
+export type ImportPathsArgs = {
+  /** The paths. */
+  paths: string[];
+};
+
+/** What names an imported file. */
+export type ImportUses = {
+  /** The file's path in the map. */
+  path: string;
+  /** What names it. */
+  uses: FileUse[];
+  /** Whether the game has a file of the same path, which this one takes the place of in the map. */
+  ofGame: boolean;
+};
+
+/** A file that the map has besides its own. */
+export type ImportedFile = {
+  /** Its whole path in the map, which tells it from the others. */
+  path: string;
+  /** The path that object data name it by: the whole one without the folders for a mode, teenagers and a language. */
+  name: string;
+  /** The graphics mode it is for. */
+  mode: ImportMode;
+  /** Whether it is for the game's version for teenagers. */
+  teen: boolean;
+  /** The language it is for (`deDE`); empty for all. */
+  locale: string;
+  /** What it is. */
+  kind: ImportKind;
+  /** Its size in bytes; null when the map lists it and does not have it. */
+  size: number | null;
+};
+
+/** Why a message about the map's imported files is refused. */
+export type ImportsError = "listFile" | "badPath" | "pathTaken" | "noFile" | "disk";
+
+/** The files the map has besides its own. */
+export type ImportsView = {
+  /** The files, sorted by their paths. */
+  files: ImportedFile[];
+  /** Why they cannot be edited, for the user; null when they can. */
+  problem: string | null;
 };
 
 /** An item of the tree. */
@@ -1158,6 +1317,16 @@ export type LampView = {
   name: string;
   /** Its values, one of each LightQuality. */
   values: LightTimeline[];
+};
+
+/** A file that something was not done with. */
+export type LeftImport = {
+  /** Its path in the map. */
+  path: string;
+  /** Whether that is because the map has a file there already. */
+  taken: boolean;
+  /** Why, for the user. */
+  reason: string;
 };
 
 /** Doodads and destructables to move up or down, which then keep that height whatever the ground does. */
@@ -1380,6 +1549,12 @@ export type MoveFunctionArgs = {
   place: FunctionPlace;
 };
 
+/** What `imports.move` takes. All of it is one edit; when one file cannot be moved, none is. What names a file follows it, but for the user's own texts and what is in other files. */
+export type MoveImportsArgs = {
+  /** The files. */
+  files: MovedImport[];
+};
+
 /** An item's new place in the tree. */
 export type MoveItemArgs = {
   /** Its id. */
@@ -1388,6 +1563,38 @@ export type MoveItemArgs = {
   parent: number;
   /** Its place among what is there, counted without itself. */
   index: number;
+};
+
+/** Where an imported file goes. What is null stays as it is. */
+export type MovedImport = {
+  /** Its path in the map. */
+  path: string;
+  /** The path that object data name it by. */
+  name?: string | null;
+  /** The graphics mode it is for. */
+  mode?: ImportMode | null;
+  /** Whether it is for the game's version for teenagers. */
+  teen?: boolean | null;
+  /** The language it is for; empty for all. */
+  locale?: string | null;
+};
+
+/** What came of `imports.move`. */
+export type MovedImports = {
+  /** The new paths, in the order asked. */
+  paths: string[];
+  /** What names a file by a path that it does not have any more. */
+  behind: FileUse[];
+};
+
+/** A file to import: one on the computer, or one that the page sent. */
+export type NewImport = {
+  /** Its path in the map. */
+  path: string;
+  /** Its full path on the computer. */
+  source?: string | null;
+  /** The number that `imports.upload` gave it. */
+  upload?: number | null;
 };
 
 /** A new map, as World Editor's dialog makes one. */
@@ -1896,7 +2103,9 @@ export type ResizeArgs = {
 export type SaveReport = {
   /** The files written, by name (`war3map.w3u`), in the order written; empty when none changed. */
   written: string[];
-  /** The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
+  /** The imported files taken from the map, by path. */
+  removed: string[];
+  /** The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
   backup: string;
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
@@ -2764,6 +2973,14 @@ export type UnitShadow = {
   height: number;
   /** Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1). */
   onWater: boolean;
+};
+
+/** What `imports.upload` takes: a file the page was given, such as one dropped on it, or a piece of it. It gives a number for the file, which `imports.add` takes once all of it is there. */
+export type UploadArgs = {
+  /** The piece. */
+  bytes: string;
+  /** The number the first piece got; null for that one. */
+  upload?: number | null;
 };
 
 /** What a variable is. */

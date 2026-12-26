@@ -3,16 +3,31 @@ using MoonwellEditor.Bridge;
 namespace MoonwellEditor.Files.Game;
 
 /// <summary>The game's and the open map's pictures and models, which the page loads by address.</summary>
-public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
+public sealed class AssetsSubject : Subject
 {
+    private readonly GameAssets _assets;
+    private readonly Event<ChangedFiles> _changed = new("changed");
+
+    /// <summary>The subject.</summary>
+    /// <param name="assets">The pictures and models.</param>
+    public AssetsSubject(GameAssets assets)
+        : base("assets")
+    {
+        _assets = assets;
+        assets.FilesChanged += paths => _changed.Send(new ChangedFiles(paths));
+    }
+
     /// <inheritdoc/>
     public override bool TouchesMap => false;
 
     /// <inheritdoc/>
     public override IReadOnlyList<Command> Commands =>
     [
-        Command.Of<ListArgs, IReadOnlyList<string>>("list", args => assets.ListOf(args.Kind, args.Mode)),
+        Command.Of<ListArgs, IReadOnlyList<string>>("list", args => _assets.ListOf(args.Kind, args.Mode)),
     ];
+
+    /// <inheritdoc/>
+    public override IReadOnlyList<Event> Events => [_changed];
 
     /// <inheritdoc/>
     public override IReadOnlyList<FileAddress> Files =>
@@ -24,18 +39,25 @@ public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
     // The first ones wait for the install to open.
     private async Task<PageFile?> Icon(IconArgs args)
     {
-        await assets.Loading;
-        return await Task.Run(() => assets.Icon(args.Path, args.Mode)) is { } png ? new PageFile("image/png", png) : null;
+        await _assets.Loading;
+        return await Task.Run(() => _assets.Icon(args.Path, args.Mode)) is { } png ? new PageFile("image/png", png) : null;
     }
 
     private async Task<PageFile?> File(FileArgs args)
     {
-        await assets.Loading;
-        return await Task.Run(() => assets.File(args.Path, args.Mode, args.Tileset)) is { } bytes
+        await _assets.Loading;
+        return await Task.Run(() => _assets.File(args.Path, args.Mode, args.Tileset)) is { } bytes
             ? new PageFile("application/octet-stream", bytes)
             : null;
     }
 }
+
+/// <summary>
+/// Files of the open map that came, went or have something else in them, as after an import: what the page made of them is not right
+/// any more. It is told before <c>map.changed</c>.
+/// </summary>
+/// <param name="Paths">Their paths as object data write them.</param>
+public sealed record ChangedFiles(IReadOnlyList<string> Paths);
 
 /// <summary>The game's files to pick from for a field.</summary>
 /// <param name="Kind">What the field names.</param>
