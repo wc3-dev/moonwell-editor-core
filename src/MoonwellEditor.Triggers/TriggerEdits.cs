@@ -128,6 +128,17 @@ public sealed partial class TriggerEdits
         State = State with { Renamed = State.Renamed.Add(names) };
     }
 
+    /// <summary>
+    /// Has the parameters that name things on the map hold nothing, also in what is switched off, and in what was copied when it is
+    /// pasted. The user's own code stays as it is.
+    /// </summary>
+    /// <param name="names">The names of what is gone.</param>
+    public void Forget(IReadOnlySet<string> names)
+    {
+        ChangeUses(names.Contains, Clear);
+        State = State with { Renamed = State.Renamed.Add(names.ToDictionary(name => name, _ => "")) };
+    }
+
     /// <summary>Changes what is set about a trigger, or a comment's text.</summary>
     public void SetOptions(int id, TriggerOptions options)
     {

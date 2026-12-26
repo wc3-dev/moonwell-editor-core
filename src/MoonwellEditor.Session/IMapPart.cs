@@ -41,4 +41,11 @@ public interface IMapPart
     void Follow(Edit edit, IReadOnlyDictionary<string, string> names)
     {
     }
+
+    /// <summary>Forgets, in an edit of another part, things that are gone from the map: what named one names nothing.</summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="names">The names they had in the script.</param>
+    void Forget(Edit edit, IReadOnlySet<string> names)
+    {
+    }
 }

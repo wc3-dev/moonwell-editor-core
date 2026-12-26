@@ -25,6 +25,9 @@ public sealed class SaveFiles
     /// <summary>A file as the save leaves it so far: as a part put it, else as it was before. Null for none.</summary>
     public byte[]? Read(string name) => _changes.TryGetValue(name, out var change) ? change.Bytes : Before(name);
 
+    /// <summary>The names of the files that the parts have put so far, other than the map's.</summary>
+    public IReadOnlyList<string> Written => _order;
+
     /// <summary>Whether a part put a file other than the map's.</summary>
     public bool Changed(string name) => _changes.ContainsKey(name);
 

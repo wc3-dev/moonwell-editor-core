@@ -3,6 +3,7 @@ using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
@@ -22,8 +23,9 @@ namespace MoonwellEditor.MapTriggers;
 /// </summary>
 /// <param name="map">The open map, which has its objects.</param>
 /// <param name="game">The game's standard data.</param>
+/// <param name="sounds">The game's sounds, whose values the script goes by.</param>
 /// <param name="functions">The game's trigger functions.</param>
-public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions functions) : IMapPart
+public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, GameFunctions functions) : IMapPart
 {
     // The scripts that saves have put, until a save has written everything.
     private readonly List<Attempt> _attempts = [];
@@ -103,24 +105,21 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
     /// says what of the script is behind.
     /// </summary>
     /// <inheritdoc/>
-    public void Follow(Edit edit, IReadOnlyDictionary<string, string> names)
-    {
-        if (DocumentIf(() => IsNamed(names.Keys)) is not { Problem: null } document)
-        {
-            return;
-        }
+    public void Follow(Edit edit, IReadOnlyDictionary<string, string> names) =>
+        Join(edit, names.Keys, edits => edits.Follow(names));
 
-        var before = document.State;
-        Make(edit, document, edits =>
-        {
-            edits.Follow(names);
-            return true;
-        });
-        if (!document.State.SameTriggers(before))
-        {
-            edit.Touch(this);
-        }
-    }
+    /// <summary>
+    /// Has the triggers that name such things name nothing there. Those that cannot be read or edited stay as they are, as in
+    /// <see cref="Follow"/>.
+    /// </summary>
+    /// <inheritdoc/>
+    public void Forget(Edit edit, IReadOnlySet<string> names) => Join(edit, names, edits => edits.Forget(names));
+
+    /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
+    /// <param name="names">The names in the script.</param>
+    internal TriggerUses Uses(IReadOnlySet<string> names) => DocumentIf(() => IsNamed(names, TriggerDocument.SourceFiles)) is { } document
+        ? new TriggerUses(document.Users(names), document.Emptied(edits => edits.Forget(names)))
+        : new TriggerUses([], []);
 
     /// <inheritdoc/>
     public int Changes() => _document == null ? 0 : _document.State.DifferencesFrom(_saved!);
@@ -148,7 +147,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
             : save.Before(name);
 
         _left = behind;
-        var changed = PlacedScript.SourceFiles.Where(name => !Same(Before(name), save.Read(name))).ToHashSet(StringComparer.Ordinal);
+        var changed = PlacedScript.SourceFiles.Where(name => !Same(Before(name), save.Read(name)))
+            .Concat(save.Written.Where(SoundFile.IsNamedSo))
+            .ToHashSet(StringComparer.Ordinal);
         var edited = triggers is { Problem: null } && (behind.Triggers != null || !triggers.State.SameTriggers(_saved!)) ? triggers : null;
         if (failed != null || changed.Count > 0 || edited != null || behind.Parts.Count > 0)
         {
@@ -200,10 +201,32 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         }
     }
 
-    // Whether the triggers' file has one of these names.
-    private bool IsNamed(IEnumerable<string> names) =>
-        map.Now(War3Net.Build.Script.MapTriggers.FileName) is { } bytes
-        && Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(SearchValues.Create([.. names], StringComparison.Ordinal));
+    // Makes an edit of the triggers a part of another part's, when they have one of the names and can be edited.
+    private void Join(Edit edit, IEnumerable<string> names, Action<TriggerEdits> make)
+    {
+        if (DocumentIf(() => IsNamed(names, [War3Net.Build.Script.MapTriggers.FileName])) is not { Problem: null } document)
+        {
+            return;
+        }
+
+        var before = document.State;
+        Make(edit, document, edits =>
+        {
+            make(edits);
+            return true;
+        });
+        if (!document.State.SameTriggers(before))
+        {
+            edit.Touch(this);
+        }
+    }
+
+    // Whether one of the files has one of these names.
+    private bool IsNamed(IEnumerable<string> names, IEnumerable<string> files)
+    {
+        var sought = SearchValues.Create([.. names], StringComparison.Ordinal);
+        return files.Any(file => map.Now(file) is { } bytes && Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(sought));
+    }
 
     private static bool Same(byte[]? one, byte[]? other) =>
         one == null || other == null ? one == other : one.AsSpan().SequenceEqual(other);
@@ -236,8 +259,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         var had = behind.Triggers ?? (triggers == null ? null : (triggers.Kept(_saved!, info), before(MapCustomTextTriggers.FileName)));
         var code = triggers?.Code(info, out problem, had?.Known);
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
-        var objects = new ScriptObjects(map.Part<ObjectsPart>());
-        var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, before) : objects;
+        var objects = new ScriptObjects(
+            map.Part<ObjectsPart>(), sounds, path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path));
+        var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,
             objectsBefore.With(before),
@@ -277,7 +301,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameFunctions funct
         ScriptSources SourcesOf(IReadOnlyDictionary<string, byte[]?> made)
         {
             byte[]? Read(string file) => made.TryGetValue(file, out var bytes) ? bytes : before(file);
-            return ScriptObjects.Before(map, game, Read).With(Read);
+            return ScriptObjects.Before(map, game, sounds, Read).With(Read);
         }
     }
 
@@ -336,6 +360,13 @@ public enum MapLanguage
     /// <summary>Lua.</summary>
     Lua,
 }
+
+/// <summary>What uses some things on the map.</summary>
+/// <param name="Users">The triggers and scripts that name one, in the tree's order.</param>
+/// <param name="Emptied">
+/// The names of the triggers that would miss a value without them. Until each has another, the script keeps the triggers it has.
+/// </param>
+public sealed record TriggerUses(IReadOnlyList<TriggerUser> Users, IReadOnlyList<string> Emptied);
 
 /// <summary>The trigger editor's tree, and what else there is one of in a map.</summary>
 /// <param name="Items">The map, then every item, each with the category it is in, in their order.</param>

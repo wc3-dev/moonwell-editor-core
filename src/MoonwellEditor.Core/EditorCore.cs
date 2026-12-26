@@ -1,12 +1,14 @@
 using Moonwell.GameData;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.Light;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Play;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
+using MoonwellEditor.Sounds;
 using MoonwellEditor.Terminal;
 using MoonwellEditor.Terrain;
 using GameData = MoonwellEditor.Files.Game.GameData;
@@ -32,6 +34,7 @@ public sealed class EditorCore : IDisposable
     private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
+    private volatile KnownSounds? _sounds;
 
     /// <summary>Makes the core. It loads nothing of the game or a map before <see cref="Start"/>.</summary>
     public EditorCore(EditorHost host)
@@ -60,6 +63,7 @@ public sealed class EditorCore : IDisposable
             new ObjectsSubject(_map),
             _terrain,
             new LightSubject(_map, _assets, host.Dialogs),
+            new SoundsSubject(_map),
             new TriggersSubject(_map, _functions),
             _terminal,
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
@@ -206,11 +210,30 @@ public sealed class EditorCore : IDisposable
         : LoadedGame.FromInstall(folder, _host.CacheFolder);
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
-    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files) =>
-    [
-        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files), new LightPart(map, files),
-        new TriggersPart(map, _game.Need(), _functions),
-    ];
+    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files)
+    {
+        var game = _game.Need();
+        var sounds = SoundsOf(game);
+        return
+        [
+            new ObjectsPart(map, game), map.Strings, new TerrainPart(map, files), new LightPart(map, files), new SoundPart(map, sounds),
+            new TriggersPart(map, game, sounds, _functions),
+        ];
+    }
+
+    // To read them takes a second, so every map has the same ones for as long as the game's data is the same.
+    private GameSounds SoundsOf(GameData game)
+    {
+        // The map to open first is read on a thread of its own. Two that ask at once only make them twice.
+        if (_sounds is not { } known || known.Game != game)
+        {
+            _sounds = known = new KnownSounds(game, new GameSounds(_assets.Game));
+        }
+
+        return known.Sounds;
+    }
+
+    private sealed record KnownSounds(GameData Game, GameSounds Sounds);
 }
 
 /// <summary>What of the page's look the window shares.</summary>

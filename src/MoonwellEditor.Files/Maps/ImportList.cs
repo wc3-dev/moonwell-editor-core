@@ -12,6 +12,10 @@ public static class ImportList
     /// <summary>The list's file name.</summary>
     public const string FileName = ImportedFiles.MapFileName;
 
+    /// <summary>The paths of the files in a list, with backslashes; none when it cannot be read.</summary>
+    public static IReadOnlyList<string> Paths(byte[]? list) =>
+        list == null || Read(list) is not { } files ? [] : [.. files.Files.Select(PathOf)];
+
     /// <summary>The list with a file in it; null when it has it already or cannot be written.</summary>
     /// <param name="list">The map's list; null when it has none.</param>
     /// <param name="path">The file's path in the map.</param>
@@ -33,6 +37,16 @@ public static class ImportList
         list != null && Read(list) is { } files && files.Files.RemoveAll(file => Is(file, path)) > 0 ? Bytes(files) : null;
 
     private static bool Is(ImportedFile file, string path) => file.FullPath.Equals(path, StringComparison.OrdinalIgnoreCase);
+
+    // Editors from before 1.32 leave the usual folder out of a path, and say so with a 5 or an 8: the path was not typed.
+    private static string PathOf(ImportedFile file)
+    {
+        const string folder = @"war3mapImported\";
+        const ImportedFileFlags typed = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK2;
+        var path = file.FullPath.Replace('/', '\\');
+        var usual = (file.Flags & typed) == 0 || file.Flags == (ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4);
+        return usual && !path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) ? folder + path : path;
+    }
 
     // Null for one that War3Net would not write back to the same bytes.
     private static ImportedFiles? Read(byte[] bytes)

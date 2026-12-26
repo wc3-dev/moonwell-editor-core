@@ -16,6 +16,7 @@ file is the list of what a module may use.
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
+| Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
@@ -30,9 +31,9 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
-terrain (`terrain`), its lights (`light`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`),
-the user's settings (`settings`), the window (`window`), the terminal's shells (`terminal`), and the map played in the game
-(`play`). Each is one class that derives from `Subject` in its own module, and lists
+terrain (`terrain`), its lights (`light`), its sounds (`sounds`), its triggers (`triggers`), the game's data (`gameData`), pictures
+and models (`assets`), the user's settings (`settings`), the window (`window`), the terminal's shells (`terminal`), and the map
+played in the game (`play`). Each is one class that derives from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -115,6 +116,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Follow` hears of the things that an edit of another part gave other names in the script (`OpenMap.Renamed`), and adds its
   steps to that edit. So the triggers go on using a renamed region, and one undo takes back both.
+- `Forget` hears the same way of things that are gone (`OpenMap.Removed`), so that nothing is left that names one: a trigger's
+  parameter holds nothing then, and a region has no sound.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
@@ -124,8 +127,9 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file has other bytes on disk. A new date alone, as a copy or a sync gives a file, is no change.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings, then terrain, then the lights, and the script last, as it is made from the files before it. It is still
-   written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
+   matters: objects, then strings, then terrain, then the lights, then the sounds, and the script last, as it is made from the
+   files before it. It is still written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again
+   the next time.
 3. Leave out each file that equals the one on disk. No file is ever deleted.
 4. Back up: the replaced files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
@@ -282,6 +286,28 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
 
 The tests have files that World Editor made of the same map (`tests/fixtures/we-lights`).
 
+## The map's sounds
+
+`war3map.w3s` names each sound of the map: its name in the script, its file, and its values. A piece of music is one too, of
+which only the name and the file count: the script has it as a text. `SoundPart` has them, and `GameSounds` what the game has: its
+sound tables (`UI\SoundInfo\*.slk`), whose rows say how the files they name are played. To read those takes over a second, so it
+happens when the first sound is asked for, once for each game folder.
+
+- **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
+  Editor's own. It does not read the table of music and gives each piece the same values.
+- **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
+- **In the script a sound with a row gets the row's values** by one call, and then only those that differ (`SoundsPart`). In Lua
+  World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
+  the script World Editor wrote for them.
+- **The script says how long a sound plays** (`SoundFile` reads it from the headers of the four kinds of file). What the script
+  says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
+  Editor's 4 seconds.
+- **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
+  without its extension, and what a file is comes from its first bytes.
+- **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
+  names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
+  regions and cameras too.
+
 ## A new map
 
 `NewMapSubject` makes a map and gives its path; the page then opens it as any other. `NewMaps/` has two blank maps that World
@@ -302,9 +328,9 @@ World Editor makes what is placed on a map in its script, so a save that changed
 script again. That includes the units' own values that the script has, such as a team colour. A part of the map that puts one of
 `PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
 
-`PlacedPart.All` lists the parts: random groups, item tables, units and items, destructables, regions, cameras, camera bounds,
-start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes itself, and finds itself in a
-script.
+`PlacedPart.All` lists the parts: random groups, item tables, sounds and music, units and items, destructables, regions,
+cameras, camera bounds, start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes
+itself, and finds itself in a script.
 
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
   changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the

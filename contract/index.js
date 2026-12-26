@@ -91,3 +91,14 @@ export const lightRules = Object.freeze({
   hoursInDay: 24,
   mostIntensity: 9.999999,
 });
+
+export const soundRules = Object.freeze({
+  mostName: 83,
+  mostVolume: 127,
+  mostFade: 127,
+  leastPitch: 0.1,
+  mostPitch: 2,
+  mostDistance: 100000,
+  channels: 23,
+  effects: ["DefaultEAXON","SpellsEAX","DoodadsEAX","CombatSoundsEAX","MissilesEAX","KotoDrumsEAX","HeroAcksEAX"],
+});

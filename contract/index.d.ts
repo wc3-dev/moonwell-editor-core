@@ -189,6 +189,24 @@ export type Bridge = {
     files: Record<never, never>;
     errors: LightError | MapError | DialogError;
   };
+  /** The open map's sounds and music, and the game's and the map's files that can become one. */
+  sounds: {
+    commands: {
+      add: { args: AddSoundsArgs; answer: number[] };
+      file: { args: SoundFileArgs; answer: SoundFileView };
+      game: { args: Record<string, never>; answer: GameSound[] };
+      imported: { args: Record<string, never>; answer: string[] };
+      list: { args: Record<string, never>; answer: SoundsView };
+      remove: { args: SoundNumbersArgs; answer: null };
+      rename: { args: RenameSoundArgs; answer: null };
+      reset: { args: SoundNumbersArgs; answer: null };
+      set: { args: SetSoundsArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: SoundError | MapError;
+  };
   /** The open map's triggers. */
   triggers: {
     commands: {
@@ -219,6 +237,7 @@ export type Bridge = {
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
+      uses: { args: UsesArgs; answer: TriggerUses };
       variable: { args: ItemArgs; answer: VariableView };
     };
     tells: Record<never, never>;
@@ -430,6 +449,26 @@ export declare const lightRules: {
   readonly mostIntensity: number;
 };
 
+/** What the values of a sound can be, as World Editor's Sound Editor has it (3.0.1). */
+export declare const soundRules: {
+  /** The most characters a name can have, without what the script puts in front of it. */
+  readonly mostName: number;
+  /** The loudest a sound can be. The quietest is 0. */
+  readonly mostVolume: number;
+  /** The highest rate a sound can fade at. The lowest is 0. */
+  readonly mostFade: number;
+  /** The lowest pitch. */
+  readonly leastPitch: number;
+  /** The highest pitch. */
+  readonly mostPitch: number;
+  /** The largest distance. The smallest is 0. */
+  readonly mostDistance: number;
+  /** How many channels there are, by their numbers from 0 on. */
+  readonly channels: number;
+  /** The effects. */
+  readonly effects: readonly string[];
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -472,6 +511,14 @@ export type AddLightPointArgs = {
   lamp: number;
   /** Which of the lamp's values. */
   quality: LightQuality;
+};
+
+/** What `sounds.add` takes. It gives the numbers of the new sounds, in the order of their paths. */
+export type AddSoundsArgs = {
+  /** Paths of the game's sounds, or of files the map has. */
+  paths: string[];
+  /** Whether they become music, which plays over all else and which the script has as a text. */
+  music: boolean;
 };
 
 /** A new variable. */
@@ -1012,6 +1059,16 @@ export type GameDataState = {
   version: number;
   /** The game's version once loaded (`3.0.1.24371`); null before. */
   game: string | null;
+};
+
+/** One of the game's own sound files. */
+export type GameSound = {
+  /** Its path, as World Editor writes it into a map. */
+  path: string;
+  /** The row of the game's sound tables it is played by, whose values it has; empty for none. */
+  label: string;
+  /** Whether it is music. */
+  music: boolean;
 };
 
 /** A graphics mode of the game, which has files and some values of its own. */
@@ -1851,6 +1908,14 @@ export type RenameItemArgs = {
   name: string;
 };
 
+/** What `sounds.rename` takes. Triggers and regions that have the sound follow. */
+export type RenameSoundArgs = {
+  /** The sound's number. */
+  number: number;
+  /** Its new name, of which only the letters, the digits and `_` count. */
+  name: string;
+};
+
 /** A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it. */
 export type ReplaceThingsArgs = {
   /** What both are. */
@@ -2197,6 +2262,36 @@ export type SetRegionsArgs = {
   sound?: string | null;
 };
 
+/** What `sounds.set` takes. What is left out stays, and a number is kept to what it can be. */
+export type SetSoundsArgs = {
+  /** The numbers of the sounds. */
+  numbers: number[];
+  /** Whether it starts again at its end. */
+  looping?: boolean | null;
+  /** Whether it comes from a place. */
+  is3D?: boolean | null;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange?: boolean | null;
+  /** How loud it is. */
+  volume?: number | null;
+  /** How fast it gets loud when it starts. */
+  fadeIn?: number | null;
+  /** How fast it gets quiet when it ends. */
+  fadeOut?: number | null;
+  /** How high it is; 1 is as recorded. */
+  pitch?: number | null;
+  /** How near it is at its loudest. */
+  minDistance?: number | null;
+  /** From where on it gets no quieter. */
+  maxDistance?: number | null;
+  /** From where on it is not heard. */
+  distanceCutoff?: number | null;
+  /** The name of its effect. */
+  effect?: string | null;
+  /** The number of its channel. */
+  channel?: number | null;
+};
+
 /** What a variable becomes. */
 export type SetVariableArgs = {
   /** Its id. */
@@ -2270,6 +2365,86 @@ export type ShowArgs = {
 export type ShownLightsArgs = {
   /** The graphics mode the map shows in: the game has other lights in each. */
   mode: GraphicsMode;
+};
+
+/** Why a message about the map's sounds is refused. */
+export type SoundError = "soundFile" | "noSound" | "noSoundFile" | "soundNameTaken" | "notAName" | "noGameValues";
+
+/** What `sounds.file` takes. */
+export type SoundFileArgs = {
+  /** The path of a sound's file, as the map or the game has it. */
+  path: string;
+};
+
+/** What a sound's file is. */
+export type SoundFileView = {
+  /** What kind it is; unknown for one that is not there. */
+  format: SoundFormat;
+  /** How long it plays; 0 when that is not known. */
+  milliseconds: number;
+  /** Whether it is one that the map has itself, in place of the game's or not. */
+  imported: boolean;
+};
+
+/** What a sound's file is, which its first bytes say: the game keeps many under the name of another kind. */
+export type SoundFormat = "unknown" | "wav" | "mp3" | "ogg" | "flac";
+
+/** What takes the numbers of some of the map's sounds. */
+export type SoundNumbersArgs = {
+  /** The numbers. */
+  numbers: number[];
+};
+
+/** One of the map's sounds, or a piece of its music. */
+export type SoundView = {
+  /** Its number while the map is open. */
+  number: number;
+  /** Its name, without what the script puts in front of it. */
+  name: string;
+  /** The whole name, as triggers have it. */
+  scriptName: string;
+  /** The path of its file. */
+  path: string;
+  /** Whether it is music, of which only the file and the name count. */
+  music: boolean;
+  /** Whether its file is one of the map's. */
+  imported: boolean;
+  /** Whether the game has values for it, to which it can be reset. */
+  fromGame: boolean;
+  /** Whether it has others than those. */
+  changed: boolean;
+  /** Whether it starts again at its end. */
+  looping: boolean;
+  /** Whether it comes from a place. */
+  is3D: boolean;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange: boolean;
+  /** How loud it is. */
+  volume: number;
+  /** How fast it gets loud when it starts. */
+  fadeIn: number;
+  /** How fast it gets quiet when it ends. */
+  fadeOut: number;
+  /** How high it is; 1 is as recorded. */
+  pitch: number;
+  /** How near it is at its loudest. */
+  minDistance: number;
+  /** From where on it gets no quieter. */
+  maxDistance: number;
+  /** From where on it is not heard. */
+  distanceCutoff: number;
+  /** The name of its effect. */
+  effect: string;
+  /** The number of its channel. */
+  channel: number;
+};
+
+/** The map's sounds and music. */
+export type SoundsView = {
+  /** Each of them, in the file's order. */
+  sounds: SoundView[];
+  /** Why they cannot be edited; null when they can. */
+  problem: string | null;
 };
 
 /** What `light.start` takes: which of the game's lights the map's own goes on from. */
@@ -2751,6 +2926,24 @@ export type TriggerTree = {
   language: MapLanguage;
 };
 
+/** A trigger or a script that uses something on the map. */
+export type TriggerUser = {
+  /** Its id; the map's own for the map's script. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Whether it names it in a text of the user's, which follows no change. */
+  inText: boolean;
+};
+
+/** What uses some things on the map. */
+export type TriggerUses = {
+  /** The triggers and scripts that name one, in the tree's order. */
+  users: TriggerUser[];
+  /** The names of the triggers that would miss a value without them. Until each has another, the script keeps the triggers it has. */
+  emptied: string[];
+};
+
 /** A trigger, a script or a comment. */
 export type TriggerView = {
   /** Its id. */
@@ -2837,6 +3030,12 @@ export type UnitShadow = {
   height: number;
   /** Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1). */
   onWater: boolean;
+};
+
+/** Things on the map. */
+export type UsesArgs = {
+  /** Their names in the script, such as `gg_snd_Horn`. */
+  names: string[];
 };
 
 /** What a variable is. */

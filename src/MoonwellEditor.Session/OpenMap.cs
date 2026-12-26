@@ -126,6 +126,17 @@ public sealed class OpenMap
         }
     }
 
+    /// <summary>Has each part forget, in the same edit, the things that the edit takes from the map.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="names">The names they had in the script.</param>
+    public void Removed(Edit edit, IReadOnlySet<string> names)
+    {
+        foreach (var part in Parts)
+        {
+            part.Forget(edit, names);
+        }
+    }
+
     /// <summary>Undoes the last edit; false when there is none.</summary>
     public bool Undo() => Walked(_history.Undo());
 

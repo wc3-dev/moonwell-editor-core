@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -88,6 +90,16 @@ public sealed class TerrainPart : IMapPart
 
     /// <inheritdoc/>
     public byte[]? Now(string name) => _held ? _outputs.Value.Edited(name) : null;
+
+    /// <summary>Has the regions that play a sound follow its name.</summary>
+    /// <inheritdoc/>
+    public void Follow(Edit edit, IReadOnlyDictionary<string, string> names) =>
+        ChangeRegionSounds(edit, names.Keys, sound => names.GetValueOrDefault(sound, sound));
+
+    /// <summary>Has the regions that play a sound play none.</summary>
+    /// <inheritdoc/>
+    public void Forget(Edit edit, IReadOnlySet<string> names) =>
+        ChangeRegionSounds(edit, names, sound => names.Contains(sound) ? "" : sound);
 
     /// <summary>Makes an edit (see <see cref="TerrainEdit"/>).</summary>
     /// <param name="make">Makes it.</param>
@@ -200,7 +212,7 @@ public sealed class TerrainPart : IMapPart
     {
         try
         {
-            if (_map.Store.Read(MapSounds.FileName) is { } bytes)
+            if (_map.Now(MapSounds.FileName) is { } bytes)
             {
                 using var reader = new BinaryReader(new MemoryStream(bytes));
                 return [.. reader.ReadMapSounds().Sounds.Where(sound => !sound.Flags.HasFlag(SoundFlags.Music)).Select(sound => sound.Name)];
@@ -258,6 +270,26 @@ public sealed class TerrainPart : IMapPart
     private PlacedThings Placed(GraphicsMode mode) => new(State.LooksIn(mode), State.Grid, State.Ground?.Cells);
 
     private List<PlacedThing> AllOf(PlacedThings placed) => [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
+
+    // Gives regions other sounds in an edit of another part. To read the terrain takes a while on a large map, so not without need.
+    private void ChangeRegionSounds(Edit edit, IEnumerable<string> names, Func<string, string> change)
+    {
+        var sounds = names.Where(name => name.StartsWith(TriggerNames.SoundPrefix, StringComparison.Ordinal)).ToArray();
+        if (sounds.Length == 0
+            || _map.Now(MapRegions.FileName) is not { } bytes
+            || !Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(SearchValues.Create(sounds, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        Hold();
+        if (TerrainEdit.Make(State, terrain => MarkEdits.ChangeSounds(terrain, change)) is { } step)
+        {
+            Note(step);
+            edit.Did(() => Put(step, true), () => Put(step, false));
+            edit.Touch(this);
+        }
+    }
 
     // The mode the map is shown in to a player who chose one.
     private GraphicsMode Shown(GraphicsMode chosen) => MapModes.Shown(State.Info, chosen);
